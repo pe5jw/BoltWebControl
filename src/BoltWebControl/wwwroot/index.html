@@ -432,7 +432,7 @@ async function toggleRigctld() {
     try {
       const r = await fetch('/api/rigctld/start', { method: 'POST' });
       const j = await safeJson(r);
-      if (r.ok) {
+      if (r.ok && j?.ok) {
         rigctldRunning = true;
         updateStartBtn();
         rigMsg.style.color = 'var(--ok)';
@@ -442,6 +442,8 @@ async function toggleRigctld() {
       } else {
         rigMsg.style.color = 'var(--danger)';
         rigMsg.textContent = j?.msg ?? j?.detail ?? `Fout (HTTP ${r.status})`;
+        rigctldRunning = false;
+        updateStartBtn();
       }
     } catch(e) {
       rigMsg.style.color = 'var(--danger)';

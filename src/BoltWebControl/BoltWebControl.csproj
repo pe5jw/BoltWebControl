@@ -9,4 +9,15 @@
     <ProjectReference Include="..\BoltCat.Core\BoltCat.Core.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR" Version="*" />
   </ItemGroup>
+
+  <!-- Kopieer bin\hamlib\ naar de build-output zodat rigctld.exe altijd naast de exe staat -->
+  <Target Name="CopyHamlib" AfterTargets="Build">
+    <ItemGroup>
+      <HamlibFiles Include="$(MSBuildProjectDirectory)\bin\hamlib\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HamlibFiles)"
+          DestinationFiles="@(HamlibFiles->'$(OutDir)hamlib\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(HamlibFiles)' != ''" />
+  </Target>
 </Project>
