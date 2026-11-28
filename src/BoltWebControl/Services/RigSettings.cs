@@ -2,20 +2,21 @@ namespace BoltWebControl.Services;
 
 /// <summary>
 /// Live-configuratie voor de rigctld verbinding.
-/// Singleton — wordt gedeeld door RigPollerService en het settings-endpoint.
+/// Singleton — wordt gedeeld door RigPollerService, settings-endpoint en RigctldLauncher.
 /// </summary>
 public class RigSettings
 {
-    private string _host    = "localhost";
-    private int    _port    = 4532;
-    private string _rig     = "Auto";
-    private string _serPort = "";
+    private string _host     = "localhost";
+    private int    _port     = 4532;
+    private string _rig      = "Auto";
+    private string _serPort  = "";
+    private int    _baudRate = 9600;
 
-    public string Host    { get => _host;    set => _host    = value?.Trim() ?? "localhost"; }
-    public int    Port    { get => _port;    set => _port    = (value is > 0 and < 65536) ? value : 4532; }
-    public string Rig     { get => _rig;     set => _rig     = value?.Trim() ?? "Auto"; }
-    /// <summary>Seriële poort voor rigctld (bijv. COM3 of /dev/ttyUSB0). Leeg = niet opgegeven.</summary>
-    public string SerialPort { get => _serPort; set => _serPort = value?.Trim() ?? ""; }
+    public string Host     { get => _host;     set => _host     = value?.Trim() ?? "localhost"; }
+    public int    Port     { get => _port;     set => _port     = (value is > 0 and < 65536) ? value : 4532; }
+    public string Rig      { get => _rig;      set => _rig      = value?.Trim() ?? "Auto"; }
+    public string SerialPort { get => _serPort;  set => _serPort  = value?.Trim() ?? ""; }
+    public int    BaudRate { get => _baudRate; set => _baudRate = value > 0 ? value : 9600; }
 
     // Bekende Hamlib rig-modellen (model-nummer → naam) voor de dropdown
     public static readonly IReadOnlyList<(int Model, string Name)> KnownRigs =
@@ -66,4 +67,6 @@ public class RigSettings
         (2017, "FlexRadio 6600"),
         (2018, "FlexRadio 6700"),
     ];
+
+    public static readonly int[] KnownBaudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 }

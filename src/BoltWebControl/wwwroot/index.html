@@ -35,23 +35,27 @@
   /* ── Settings drawer ── */
   #settings-drawer{
     background:var(--surface);border-bottom:2px solid var(--accent);
-    padding:1rem 1.2rem;display:none;flex-wrap:wrap;gap:.8rem;align-items:flex-end
+    padding:.85rem 1.2rem;display:none;flex-wrap:wrap;gap:.7rem;align-items:flex-end
   }
   #settings-drawer.open{display:flex}
-  .field{display:flex;flex-direction:column;gap:.3rem}
-  .field label{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+  .field{display:flex;flex-direction:column;gap:.28rem}
+  .field label{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
   .field input,.field select{
     background:var(--surface2);border:1px solid var(--border);border-radius:5px;
-    color:var(--text);padding:.4rem .6rem;font-size:.88rem;outline:none;min-width:140px
+    color:var(--text);padding:.38rem .55rem;font-size:.85rem;outline:none
   }
+  .field input{min-width:120px}
+  .field select{min-width:200px}
   .field input:focus,.field select:focus{border-color:var(--accent)}
   .field select option{background:var(--surface2)}
-  #save-btn{
-    padding:.42rem 1rem;background:var(--accent);color:#000;font-weight:700;
-    border:none;border-radius:5px;cursor:pointer;font-size:.88rem;white-space:nowrap
-  }
+  .drawer-sep{width:1px;height:40px;background:var(--border);align-self:flex-end;margin:0 .2rem}
+  #save-btn{padding:.4rem .9rem;background:var(--accent);color:#000;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:.85rem}
   #save-btn:hover{opacity:.85}
-  #save-msg{font-size:.78rem;color:var(--ok);display:none}
+  #start-btn{padding:.4rem .9rem;background:var(--ok);color:#000;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:.85rem}
+  #start-btn.running{background:var(--danger)}
+  #start-btn:hover{opacity:.85}
+  #save-msg{font-size:.76rem;color:var(--ok);display:none;align-self:flex-end;padding-bottom:.4rem}
+  #rigctld-msg{font-size:.76rem;color:var(--warn);display:none;align-self:flex-end;padding-bottom:.4rem;max-width:300px}
 
   /* ── Main grid ── */
   main{
@@ -61,7 +65,6 @@
     max-width:900px;width:100%;margin:0 auto;
     border-left:1px solid var(--border);border-right:1px solid var(--border)
   }
-
   .panel{background:var(--surface);padding:1.1rem 1.3rem}
   .panel.span2{grid-column:1/-1}
   .panel-label{font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin-bottom:.7rem}
@@ -106,6 +109,7 @@
     main{grid-template-columns:1fr}
     .panel.span2,.panel{grid-column:1}
     #freq-display{font-size:2.4rem}
+    #settings-drawer{flex-direction:column}
   }
 </style>
 </head>
@@ -125,22 +129,31 @@
 <div id="settings-drawer">
   <div class="field">
     <label>rigctld host</label>
-    <input id="s-host" type="text" placeholder="localhost" value="localhost">
+    <input id="s-host" type="text" placeholder="localhost" value="localhost" style="min-width:120px">
   </div>
   <div class="field">
-    <label>Poort</label>
-    <input id="s-port" type="number" min="1" max="65535" placeholder="4532" value="4532" style="min-width:90px">
+    <label>TCP poort</label>
+    <input id="s-port" type="number" min="1" max="65535" value="4532" style="min-width:70px;max-width:80px">
   </div>
   <div class="field">
     <label>Rig model</label>
     <select id="s-rig"><option value="Auto">— laden… —</option></select>
   </div>
   <div class="field">
-    <label>Seriële poort <span style="font-size:.65rem;color:var(--muted)">(optioneel)</span></label>
-    <input id="s-serport" type="text" placeholder="COM3 of /dev/ttyUSB0" style="min-width:160px">
+    <label>Seriële poort</label>
+    <input id="s-serport" type="text" placeholder="COM3 / /dev/ttyUSB0" style="min-width:140px">
+  </div>
+  <div class="field">
+    <label>Baudrate</label>
+    <select id="s-baud" style="min-width:100px">
+      <option>9600</option>
+    </select>
   </div>
   <button id="save-btn" onclick="saveSettings()">Opslaan</button>
+  <div class="drawer-sep"></div>
+  <button id="start-btn" onclick="toggleRigctld()">▶ Start rigctld</button>
   <span id="save-msg">✓ Opgeslagen</span>
+  <span id="rigctld-msg"></span>
 </div>
 
 <!-- Main -->
@@ -235,16 +248,13 @@ conn.onclose(()        => setHub(false,'Verbroken'));
   try {
     await conn.start();
     setHub(true, 'Verbonden');
-    // Direct status ophalen
     try {
       const r = await fetch('/api/status');
       if (r.ok) { updateUI(await r.json()); setRig(true); }
       else       setRig(false, 'rigctld: niet bereikbaar');
     } catch { setRig(false, 'rigctld: niet bereikbaar'); }
     loadSettings();
-  } catch(e) {
-    setHub(false, 'Fout: '+e.message);
-  }
+  } catch(e) { setHub(false, 'Fout: '+e.message); }
 })();
 
 // ── UI updaten ────────────────────────────────────────────────────────────
@@ -317,9 +327,10 @@ async function hub(method, ...args) {
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────
+let rigctldRunning = false;
+
 function toggleSettings() {
-  const d = document.getElementById('settings-drawer');
-  d.classList.toggle('open');
+  document.getElementById('settings-drawer').classList.toggle('open');
 }
 
 async function loadSettings() {
@@ -328,35 +339,60 @@ async function loadSettings() {
     if (!r.ok) return;
     const s = await r.json();
 
-    document.getElementById('s-host').value = s.host;
-    document.getElementById('s-port').value = s.port;
+    document.getElementById('s-host').value    = s.host;
+    document.getElementById('s-port').value    = s.port;
     document.getElementById('s-serport').value = s.serialPort ?? '';
 
-    // Vul rig dropdown
+    // Rig dropdown
     const sel = document.getElementById('s-rig');
     sel.innerHTML = '<option value="Auto">Auto (rigctld bepaalt)</option>';
     (s.knownRigs || []).forEach(r => {
       const opt = document.createElement('option');
       opt.value = r.model;
       opt.textContent = `${r.model} — ${r.name}`;
-      if (r.name === s.rig || String(r.model) === s.rig) opt.selected = true;
+      if (String(r.model) === String(s.rig) || r.name === s.rig) opt.selected = true;
       sel.appendChild(opt);
     });
     if (s.rig === 'Auto') sel.value = 'Auto';
+
+    // Baudrate dropdown
+    const bsel = document.getElementById('s-baud');
+    bsel.innerHTML = '';
+    (s.knownBaudRates || [9600]).forEach(b => {
+      const opt = document.createElement('option');
+      opt.value = b; opt.textContent = b;
+      if (b === s.baudRate) opt.selected = true;
+      bsel.appendChild(opt);
+    });
+
+    rigctldRunning = s.rigctldRunning ?? false;
+    updateStartBtn();
   } catch(e) { console.warn('loadSettings:', e); }
 }
 
+function updateStartBtn() {
+  const btn = document.getElementById('start-btn');
+  if (rigctldRunning) {
+    btn.textContent = '■ Stop rigctld';
+    btn.classList.add('running');
+  } else {
+    btn.textContent = '▶ Start rigctld';
+    btn.classList.remove('running');
+  }
+}
+
 async function saveSettings() {
-  const host      = document.getElementById('s-host').value.trim();
-  const port      = parseInt(document.getElementById('s-port').value) || 4532;
-  const rig       = document.getElementById('s-rig').value;
+  const host       = document.getElementById('s-host').value.trim();
+  const port       = parseInt(document.getElementById('s-port').value) || 4532;
+  const rig        = document.getElementById('s-rig').value;
   const serialPort = document.getElementById('s-serport').value.trim();
+  const baudRate   = parseInt(document.getElementById('s-baud').value) || 9600;
 
   try {
     const r = await fetch('/api/settings', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ host, port, rig, serialPort })
+      body: JSON.stringify({ host, port, rig, serialPort, baudRate })
     });
     if (r.ok) {
       const msg = document.getElementById('save-msg');
@@ -365,6 +401,49 @@ async function saveSettings() {
       setRig(false, 'rigctld: herverbinden…');
     }
   } catch(e) { console.error('saveSettings:', e); }
+}
+
+async function toggleRigctld() {
+  const rigMsg = document.getElementById('rigctld-msg');
+  rigMsg.style.display = 'inline';
+  rigMsg.style.color = 'var(--warn)';
+
+  if (rigctldRunning) {
+    rigMsg.textContent = 'rigctld stoppen…';
+    try {
+      const r = await fetch('/api/rigctld/stop', { method: 'POST' });
+      const j = await r.json();
+      rigctldRunning = false;
+      updateStartBtn();
+      rigMsg.style.color = 'var(--ok)';
+      rigMsg.textContent = j.msg;
+      setRig(false, 'rigctld gestopt');
+    } catch(e) {
+      rigMsg.style.color = 'var(--danger)';
+      rigMsg.textContent = 'Fout: ' + e.message;
+    }
+  } else {
+    rigMsg.textContent = 'rigctld starten…';
+    try {
+      const r = await fetch('/api/rigctld/start', { method: 'POST' });
+      const j = await r.json();
+      if (r.ok) {
+        rigctldRunning = true;
+        updateStartBtn();
+        rigMsg.style.color = 'var(--ok)';
+        rigMsg.textContent = j.msg;
+        // Na 1s controleren of rigctld bereikbaar is
+        setTimeout(() => { fetch('/api/status').then(r2 => { if(r2.ok) setRig(true); }); }, 1200);
+      } else {
+        rigMsg.style.color = 'var(--danger)';
+        rigMsg.textContent = j.msg;
+      }
+    } catch(e) {
+      rigMsg.style.color = 'var(--danger)';
+      rigMsg.textContent = 'Fout: ' + e.message;
+    }
+  }
+  setTimeout(() => rigMsg.style.display='none', 5000);
 }
 </script>
 </body>
