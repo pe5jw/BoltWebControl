@@ -84,13 +84,14 @@ app.MapPost("/api/settings", (SettingsRequest req, RigSettings s, RigctldClient 
 app.MapPost("/api/rigctld/start", (RigSettings s, RigctldLauncher launcher) =>
 {
     var (ok, msg) = launcher.Start(s);
-    return ok ? Results.Ok(new { ok, msg }) : Results.BadRequest(new { ok, msg });
+    // Altijd 200 met {ok, msg} — de client kijkt naar ok, niet naar HTTP status
+    return Results.Ok(new { ok, msg });
 });
 
 app.MapPost("/api/rigctld/stop", (RigctldLauncher launcher) =>
 {
     var (ok, msg) = launcher.Stop();
-    return ok ? Results.Ok(new { ok, msg }) : Results.BadRequest(new { ok, msg });
+    return Results.Ok(new { ok, msg });
 });
 
 app.MapGet("/api/rigctld/status", (RigctldLauncher launcher) =>

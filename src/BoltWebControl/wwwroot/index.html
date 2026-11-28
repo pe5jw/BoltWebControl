@@ -408,15 +408,20 @@ async function toggleRigctld() {
   rigMsg.style.display = 'inline';
   rigMsg.style.color = 'var(--warn)';
 
+  // Lees JSON veilig — geeft null terug als body leeg of geen JSON is
+  async function safeJson(r) {
+    try { return await r.json(); } catch { return null; }
+  }
+
   if (rigctldRunning) {
     rigMsg.textContent = 'rigctld stoppen…';
     try {
       const r = await fetch('/api/rigctld/stop', { method: 'POST' });
-      const j = await r.json();
+      const j = await safeJson(r);
       rigctldRunning = false;
       updateStartBtn();
       rigMsg.style.color = 'var(--ok)';
-      rigMsg.textContent = j.msg;
+      rigMsg.textContent = j?.msg ?? 'rigctld gestopt';
       setRig(false, 'rigctld gestopt');
     } catch(e) {
       rigMsg.style.color = 'var(--danger)';
@@ -426,24 +431,24 @@ async function toggleRigctld() {
     rigMsg.textContent = 'rigctld starten…';
     try {
       const r = await fetch('/api/rigctld/start', { method: 'POST' });
-      const j = await r.json();
+      const j = await safeJson(r);
       if (r.ok) {
         rigctldRunning = true;
         updateStartBtn();
         rigMsg.style.color = 'var(--ok)';
-        rigMsg.textContent = j.msg;
-        // Na 1s controleren of rigctld bereikbaar is
+        rigMsg.textContent = j?.msg ?? 'rigctld gestart';
+        // Na 1,2s controleren of rigctld bereikbaar is
         setTimeout(() => { fetch('/api/status').then(r2 => { if(r2.ok) setRig(true); }); }, 1200);
       } else {
         rigMsg.style.color = 'var(--danger)';
-        rigMsg.textContent = j.msg;
+        rigMsg.textContent = j?.msg ?? j?.detail ?? `Fout (HTTP ${r.status})`;
       }
     } catch(e) {
       rigMsg.style.color = 'var(--danger)';
       rigMsg.textContent = 'Fout: ' + e.message;
     }
   }
-  setTimeout(() => rigMsg.style.display='none', 5000);
+  setTimeout(() => { rigMsg.style.display='none'; }, 6000);
 }
 </script>
 </body>
