@@ -12,9 +12,9 @@ builder.Services.AddSingleton<RigSettings>(sp =>
     var cfg = sp.GetRequiredService<IConfiguration>();
     return new RigSettings
     {
-        Host       = cfg["Rigctld:Host"]      ?? "localhost",
+        Host       = cfg["Rigctld:Host"]       ?? "localhost",
         Port       = int.TryParse(cfg["Rigctld:Port"],     out int p) ? p : 4532,
-        Rig        = cfg["Rigctld:Rig"]       ?? "Auto",
+        Rig        = cfg["Rigctld:Rig"]        ?? "Auto",
         SerialPort = cfg["Rigctld:SerialPort"] ?? "",
         BaudRate   = int.TryParse(cfg["Rigctld:BaudRate"], out int b) ? b : 9600,
     };
@@ -45,17 +45,13 @@ app.MapGet("/api/status", async (RigctldClient rig, CancellationToken ct) =>
 
 // ── REST: CAT commando's ──────────────────────────────────────────────────
 app.MapPost("/api/freq", async (FreqRequest req, RigctldClient rig, CancellationToken ct) =>
-{
-    await rig.SetFrequencyAsync(req.Hz, ct); return Results.Ok();
-});
+    { await rig.SetFrequencyAsync(req.Hz, ct); return Results.Ok(); });
+
 app.MapPost("/api/mode", async (ModeRequest req, RigctldClient rig, CancellationToken ct) =>
-{
-    await rig.SetModeAsync(req.Mode, ct); return Results.Ok();
-});
+    { await rig.SetModeAsync(req.Mode, ct); return Results.Ok(); });
+
 app.MapPost("/api/ptt", async (PttRequest req, RigctldClient rig, CancellationToken ct) =>
-{
-    await rig.SetPttAsync(req.On, ct); return Results.Ok();
-});
+    { await rig.SetPttAsync(req.On, ct); return Results.Ok(); });
 
 // ── REST: instellingen lezen & schrijven ──────────────────────────────────
 app.MapGet("/api/settings", (RigSettings s, RigctldLauncher launcher) => Results.Ok(new
@@ -73,10 +69,8 @@ app.MapPost("/api/settings", (SettingsRequest req, RigSettings s, RigctldClient 
     if (!string.IsNullOrWhiteSpace(req.Rig))  s.Rig        = req.Rig;
     if (req.SerialPort is not null)            s.SerialPort = req.SerialPort;
     if (req.BaudRate > 0)                      s.BaudRate   = req.BaudRate;
-
     rig.Host = s.Host;
     rig.Port = s.Port;
-
     return Results.Ok(new { s.Host, s.Port, s.Rig, s.SerialPort, s.BaudRate });
 });
 
@@ -84,7 +78,6 @@ app.MapPost("/api/settings", (SettingsRequest req, RigSettings s, RigctldClient 
 app.MapPost("/api/rigctld/start", (RigSettings s, RigctldLauncher launcher) =>
 {
     var (ok, msg) = launcher.Start(s);
-    // Altijd 200 met {ok, msg} — de client kijkt naar ok, niet naar HTTP status
     return Results.Ok(new { ok, msg });
 });
 

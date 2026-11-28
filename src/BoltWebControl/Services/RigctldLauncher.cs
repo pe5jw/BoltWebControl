@@ -5,7 +5,10 @@ namespace BoltWebControl.Services;
 
 /// <summary>
 /// Start en stopt een lokale rigctld-instantie als child process.
-/// Singleton — één rigctld tegelijk.
+/// Zoekpad voor rigctld.exe (in volgorde):
+///   1. &lt;exe-map&gt;\hamlib\  (C:\...\BoltWebControl\bin\hamlib\)
+///   2. Naast BoltWebControl.exe
+///   3. In PATH
 /// </summary>
 public sealed class RigctldLauncher : IDisposable
 {
@@ -13,18 +16,11 @@ public sealed class RigctldLauncher : IDisposable
     private Process? _proc;
     private readonly object _lock = new();
 
-    public bool IsRunning
-    {
-        get { lock (_lock) { return _proc is { HasExited: false }; } }
-    }
-
+    public bool   IsRunning  { get { lock (_lock) { return _proc is { HasExited: false }; } } }
     public string LastOutput { get; private set; } = "";
 
     public RigctldLauncher(ILogger<RigctldLauncher> log) => _log = log;
 
-    /// <summary>
-    /// Start rigctld. Geeft (success, bericht) terug.
-    /// </summary>
     public (bool Ok, string Message) Start(RigSettings s)
     {
         lock (_lock)
@@ -32,15 +28,13 @@ public sealed class RigctldLauncher : IDisposable
             if (_proc is { HasExited: false })
                 return (false, "rigctld draait al");
 
-            // Zoek rigctld executable
-            string exe = FindRigctld();
+            string? exe = FindRigctld();
             if (exe is null)
-                return (false, "rigctld.exe niet gevonden — installeer Hamlib en zorg dat het in PATH staat");
+                return (false,
+                    "rigctld.exe niet gevonden. " +
+                    $"Zet de Hamlib-bestanden in: {Path.Combine(AppContext.BaseDirectory, "hamlib")}");
 
-            // Bouw argumenten
-            // -m <model> -r <serport> -s <baud> -t <tcpport>
-            var args = BuildArgs(s);
-
+            string args = BuildArgs(s);
             _log.LogInformation("Start rigctld: {exe} {args}", exe, args);
 
             var psi = new ProcessStartInfo(exe, args)
@@ -49,6 +43,8 @@ public sealed class RigctldLauncher : IDisposable
                 RedirectStandardError  = true,
                 UseShellExecute        = false,
                 CreateNoWindow         = true,
+                // Werkmap = hamlib-map zodat DLL's gevonden worden
+                WorkingDirectory       = Path.GetDirectoryName(exe)!,
             };
 
             _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -84,39 +80,42 @@ public sealed class RigctldLauncher : IDisposable
                 _proc = null;
                 return (true, "rigctld gestopt");
             }
-            catch (Exception ex)
-            {
-                return (false, $"Kon rigctld niet stoppen: {ex.Message}");
-            }
+            catch (Exception ex) { return (false, $"Kon rigctld niet stoppen: {ex.Message}"); }
         }
     }
 
-    // ── Hulpfuncties ──────────────────────────────────────────────────────
+    // ── Zoekpad ───────────────────────────────────────────────────────────
 
-    private static string? FindRigctld()
+    private string? FindRigctld()
     {
-        // 1. Naast de applicatie zelf
-        string appDir = AppContext.BaseDirectory;
-        string local = Path.Combine(appDir, RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "rigctld.exe" : "rigctld");
+        string exeName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "rigctld.exe" : "rigctld";
+        string baseDir = AppContext.BaseDirectory;
+
+        // 1. <exe-map>\hamlib\rigctld.exe  ← standaard locatie voor BoltWebControl
+        string inHamlib = Path.Combine(baseDir, "hamlib", exeName);
+        if (File.Exists(inHamlib)) return inHamlib;
+
+        // 2. Naast de exe
+        string local = Path.Combine(baseDir, exeName);
         if (File.Exists(local)) return local;
 
-        // 2. In PATH
-        string exeName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "rigctld.exe" : "rigctld";
+        // 3. In PATH
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             string full = Path.Combine(dir.Trim(), exeName);
             if (File.Exists(full)) return full;
         }
+
         return null;
     }
 
+    // ── Argumenten ────────────────────────────────────────────────────────
+
     private static string BuildArgs(RigSettings s)
     {
-        // Rig model: numeriek of "Auto" → gebruik 1 (dummy) als fallback
         int model = int.TryParse(s.Rig, out int m) ? m : 0;
         if (model <= 0)
         {
-            // Zoek op naam als het geen getal is
             var match = RigSettings.KnownRigs.FirstOrDefault(r =>
                 string.Equals(r.Name, s.Rig, StringComparison.OrdinalIgnoreCase));
             model = match.Model > 0 ? match.Model : 1;
@@ -125,14 +124,9 @@ public sealed class RigctldLauncher : IDisposable
         var sb = new System.Text.StringBuilder();
         sb.Append($"-m {model}");
         sb.Append($" -t {s.Port}");
-
-        if (!string.IsNullOrWhiteSpace(s.SerialPort))
-            sb.Append($" -r \"{s.SerialPort}\"");
-
-        if (s.BaudRate > 0)
-            sb.Append($" -s {s.BaudRate}");
-
-        sb.Append(" -v");   // verbose (1 niveau) voor logging
+        if (!string.IsNullOrWhiteSpace(s.SerialPort)) sb.Append($" -r \"{s.SerialPort}\"");
+        if (s.BaudRate > 0) sb.Append($" -s {s.BaudRate}");
+        sb.Append(" -v");
         return sb.ToString();
     }
 
