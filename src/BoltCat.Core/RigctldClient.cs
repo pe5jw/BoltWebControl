@@ -28,10 +28,17 @@ public class RigctldClient : IDisposable
 
     public async Task<RigState> GetStateAsync(CancellationToken ct = default)
     {
-        long   freq   = await GetFrequencyAsync(ct);
-        string mode   = await GetModeAsync(ct);
-        bool   ptt    = await GetPttAsync(ct);
-        int    smeter = await GetSMeterAsync(ct);
+        // Freq is verplicht — gooit een exception als rigctld niet bereikbaar is
+        long freq = await GetFrequencyAsync(ct);
+
+        // Mode/PTT/S-meter zijn optioneel — fout → default waarde
+        string mode   = "?";
+        bool   ptt    = false;
+        int    smeter = 0;
+        try { mode   = await GetModeAsync(ct);   } catch { }
+        try { ptt    = await GetPttAsync(ct);    } catch { }
+        try { smeter = await GetSMeterAsync(ct); } catch { }
+
         return new RigState(freq, mode, ptt, smeter);
     }
 
