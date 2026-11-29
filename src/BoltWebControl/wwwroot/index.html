@@ -20,8 +20,6 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column}
-
-  /* ── Header ── */
   header{background:var(--surface);border-bottom:1px solid var(--border);padding:.5rem 1rem;display:flex;align-items:center;gap:.6rem;flex-shrink:0}
   header h1{font-size:.95rem;font-weight:700;letter-spacing:.06em;color:var(--accent)}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:background .3s}
@@ -29,34 +27,20 @@
   .st{display:flex;align-items:center;gap:.35rem;font-size:.75rem;color:var(--muted)}
   .st+.st{margin-left:.7rem;padding-left:.7rem;border-left:1px solid var(--border)}
   .spacer{flex:1}
-
-  /* ── Main grid ── */
-  main{
-    flex:1;display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:1px;background:var(--border);
-    max-width:900px;width:100%;margin:0 auto;
-    border-left:1px solid var(--border);border-right:1px solid var(--border)
-  }
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);max-width:900px;width:100%;margin:0 auto;border-left:1px solid var(--border);border-right:1px solid var(--border)}
   .panel{background:var(--surface);padding:1.1rem 1.3rem}
   .panel.span2{grid-column:1/-1}
   .panel-label{font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin-bottom:.7rem}
-
-  /* ── VFO ── */
   #freq-display{font-size:3.4rem;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:var(--accent);cursor:pointer;user-select:none;line-height:1;padding:.2rem 0}
   #freq-display:hover{opacity:.82}
   .fsep{color:var(--muted);margin:0 .04em}
   #freq-unit{font-size:1rem;color:var(--muted);margin-left:.35rem;vertical-align:middle}
   #freq-input{display:none;font-size:2rem;width:100%;background:var(--surface2);border:1px solid var(--accent);border-radius:6px;color:var(--accent);padding:.35rem .55rem;font-variant-numeric:tabular-nums;outline:none}
   .freq-hint{font-size:.7rem;color:var(--muted);margin-top:.3rem;display:none}
-
-  /* ── Mode ── */
   .mode-grid{display:flex;flex-wrap:wrap;gap:.35rem}
   .mode-btn{padding:.4rem .9rem;border-radius:5px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:.82rem;transition:background .1s,border-color .1s,color .1s}
   .mode-btn:hover{border-color:var(--accent);color:var(--accent)}
   .mode-btn.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:700}
-
-  /* ── S-meter ── */
   #smeter-track{display:flex;gap:4px;height:36px;align-items:flex-end}
   .seg{flex:1;border-radius:3px 3px 0 0;background:var(--border);transition:background .15s}
   .seg:nth-child(1){height:28%} .seg:nth-child(2){height:37%} .seg:nth-child(3){height:47%}
@@ -68,47 +52,31 @@
   .seg.l9{background:var(--danger)}
   #smeter-labels{display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-top:.2rem;padding:0 2px}
   #smeter-val{font-size:.82rem;color:var(--text);margin-top:.4rem}
-
-  /* ── PTT ── */
   #ptt-btn{width:100%;padding:1rem;font-size:1.05rem;font-weight:800;border:2px solid var(--border);border-radius:var(--radius);cursor:pointer;letter-spacing:.15em;background:var(--surface2);color:var(--muted);transition:all .1s}
   #ptt-btn.rdy{border-color:var(--ok);color:var(--ok)}
   #ptt-btn.tx{background:var(--danger);color:#fff;border-color:var(--danger);box-shadow:0 0 20px rgba(255,51,51,.3)}
-
-  /* ── Footer ── */
   #foot{grid-column:1/-1;background:var(--bg);border-top:1px solid var(--border);padding:.35rem 1.2rem;display:flex;gap:1rem;font-size:.68rem;color:var(--muted)}
   #foot .r{margin-left:auto}
-
-  @media(max-width:540px){
-    main{grid-template-columns:1fr}
-    .panel.span2,.panel{grid-column:1}
-    #freq-display{font-size:2.4rem}
-  }
+  @media(max-width:540px){main{grid-template-columns:1fr}.panel.span2,.panel{grid-column:1}#freq-display{font-size:2.4rem}}
 </style>
 </head>
 <body>
-
-<!-- Header -->
 <header>
-  <span style="font-size:1.1rem">⚡</span>
+  <span style="font-size:1.1rem">&#9889;</span>
   <h1>BoltWebControl</h1>
   <div class="spacer"></div>
-  <div class="st"><div class="dot" id="hub-dot"></div><span id="hub-lbl">SignalR…</span></div>
-  <div class="st"><div class="dot" id="rig-dot"></div><span id="rig-lbl">rigctld…</span></div>
+  <div class="st"><div class="dot" id="hub-dot"></div><span id="hub-lbl">SignalR&#8230;</span></div>
+  <div class="st"><div class="dot" id="rig-dot"></div><span id="rig-lbl">rigctld&#8230;</span></div>
 </header>
-
-<!-- Main -->
 <main>
-  <!-- VFO A -->
   <div class="panel span2">
     <div class="panel-label">VFO A</div>
     <div id="freq-display">
       <span id="f-mhz">14</span><span class="fsep">.</span><span id="f-khz">225</span><span class="fsep">.</span><span id="f-hz">000</span><span id="freq-unit">MHz</span>
     </div>
     <input id="freq-input" type="number" placeholder="Freq in Hz (bijv. 14225000)" min="1000" max="2000000000" step="1">
-    <div class="freq-hint" id="freq-hint">Enter = bevestigen &nbsp;·&nbsp; Esc = annuleren</div>
+    <div class="freq-hint" id="freq-hint">Enter = bevestigen &nbsp;&middot;&nbsp; Esc = annuleren</div>
   </div>
-
-  <!-- Mode -->
   <div class="panel">
     <div class="panel-label">Mode</div>
     <div class="mode-grid">
@@ -120,210 +88,128 @@
       <button class="mode-btn" data-mode="CWR">CW-R</button>
       <button class="mode-btn" data-mode="RTTY">RTTY</button>
       <button class="mode-btn" data-mode="RTTYR">RTTY-R</button>
-      <button class="mode-btn" data-mode="PKTUSB">PKT-USB</button>
-      <button class="mode-btn" data-mode="PKTLSB">PKT-LSB</button>
-      <button class="mode-btn" data-mode="PKTFM">PKT-FM</button>
+      <button class="mode-btn" data-mode="PKTUSB">FT8/DATA</button>
+      <button class="mode-btn" data-mode="PKTLSB">PSK</button>
     </div>
   </div>
-
-  <!-- S-meter -->
   <div class="panel">
-    <div class="panel-label">Signaalmeter</div>
+    <div class="panel-label">S-meter</div>
     <div id="smeter-track">
-      <div class="seg" id="s1"></div><div class="seg" id="s2"></div><div class="seg" id="s3"></div>
-      <div class="seg" id="s4"></div><div class="seg" id="s5"></div><div class="seg" id="s6"></div>
-      <div class="seg" id="s7"></div><div class="seg" id="s8"></div><div class="seg" id="s9"></div>
+      <div class="seg" data-s="1"></div><div class="seg" data-s="2"></div>
+      <div class="seg" data-s="3"></div><div class="seg" data-s="4"></div>
+      <div class="seg" data-s="5"></div><div class="seg" data-s="6"></div>
+      <div class="seg" data-s="7"></div><div class="seg" data-s="8"></div>
+      <div class="seg" data-s="9"></div>
     </div>
-    <div id="smeter-labels">
-      <span>S1</span><span>S3</span><span>S5</span><span>S7</span><span>S9</span>
-      <span>+10</span><span>+20</span><span>+40</span><span>+60</span>
-    </div>
-    <div id="smeter-val">S0</div>
+    <div id="smeter-labels"><span>S1</span><span>S3</span><span>S5</span><span>S7</span><span>S9</span></div>
+    <div id="smeter-val">S0 &middot; geen signaal</div>
   </div>
-
-  <!-- PTT -->
-  <div class="panel span2">
-    <div class="panel-label">PTT</div>
-    <button id="ptt-btn">PTT</button>
+  <div class="panel">
+    <div class="panel-label">Zenden</div>
+    <button id="ptt-btn">RX</button>
   </div>
-
-  <!-- Footer -->
   <div id="foot">
-    <span id="foot-freq">—</span>
-    <span id="foot-mode">—</span>
-    <span class="r" id="foot-clients">0 clients</span>
+    <span>PE5JW</span>
+    <span id="ts">&mdash;</span>
+    <span class="r">BoltWebControl v0.1</span>
   </div>
 </main>
-
-<script src="/signalr/dist/browser/signalr.min.js"></script>
+<script src="/hubs/signalr.min.js"></script>
 <script>
-'use strict';
+const hubDot = document.getElementById('hub-dot');
+const hubLbl = document.getElementById('hub-lbl');
+const rigDot = document.getElementById('rig-dot');
+const rigLbl = document.getElementById('rig-lbl');
+let rigConnected = false;
 
-// ── State ────────────────────────────────────────────────────────────────────
-let currentHz   = 0;
-let currentMode = '';
-let pttActive   = false;
-let editingFreq = false;
+function setHub(ok, txt) { hubDot.className='dot '+(ok?'ok':'err'); hubLbl.textContent=txt; }
+function setRig(ok, txt) {
+  rigConnected = ok;
+  rigDot.className = 'dot '+(ok?'ok':'err');
+  rigLbl.textContent = txt ?? (ok ? 'rigctld verbonden' : 'rigctld: offline');
+  const ptt = document.getElementById('ptt-btn');
+  if (!ptt.classList.contains('tx')) ptt.className = ok ? 'rdy' : '';
+}
 
-// ── SignalR hub ───────────────────────────────────────────────────────────────
-const hub = new signalR.HubConnectionBuilder()
-  .withUrl('/righub')
-  .withAutomaticReconnect()
+const conn = new signalR.HubConnectionBuilder()
+  .withUrl('/hubs/rig')
+  .withAutomaticReconnect([500,1000,2000,5000])
   .build();
 
-hub.on('RigState', s => {
-  applyState(s);
-});
+conn.on('RigUpdate', s => { setRig(true); updateUI(s); });
+conn.on('RigOffline', msg => setRig(false, 'rigctld: '+(msg||'offline')));
+conn.onreconnecting(() => setHub(false,'Herverbinden…'));
+conn.onreconnected(()  => setHub(true, 'Verbonden'));
+conn.onclose(()        => setHub(false,'Verbroken'));
 
-hub.onreconnecting(() => setHub(false, 'Herverbinden…'));
-hub.onreconnected(async () => {
-  setHub(true, 'Verbonden');
-  const s = await fetchStatus();
-  if (s) applyState(s);
-});
-
-hub.start()
-  .then(async () => {
-    setHub(true, 'Verbonden');
-    const s = await fetchStatus();
-    if (s) applyState(s);
-  })
-  .catch(() => setHub(false, 'Verbindingsfout'));
-
-// ── Status ophalen ────────────────────────────────────────────────────────────
-async function fetchStatus() {
+(async () => {
   try {
-    const r = await fetch('/api/status');
-    if (r.ok) {
-      const j = await r.json();
-      setRig(j.rigctldRunning, j.rigctldRunning ? 'rigctld actief' : 'rigctld gestopt');
-      return j;
-    }
-  } catch { /* negeren */ }
-  return null;
+    await conn.start();
+    setHub(true, 'Verbonden');
+    try {
+      const r = await fetch('/api/status');
+      if (r.ok) { updateUI(await r.json()); setRig(true); }
+      else setRig(false, 'rigctld: niet bereikbaar');
+    } catch { setRig(false, 'rigctld: niet bereikbaar'); }
+  } catch(e) { setHub(false, 'Fout: '+e.message); }
+})();
+
+function updateUI(s) {
+  setFreqDisplay(s.frequencyHz);
+  setMode(s.mode);
+  setSMeter(s.sMeter);
+  setPtt(s.ptt);
+  document.getElementById('ts').textContent = 'Bijgewerkt: ' + new Date().toLocaleTimeString('nl-NL');
 }
-
-// ── UI: hub-status ────────────────────────────────────────────────────────────
-function setHub(ok, lbl) {
-  document.getElementById('hub-dot').className = 'dot ' + (ok ? 'ok' : 'err');
-  document.getElementById('hub-lbl').textContent = lbl;
+function setFreqDisplay(hz) {
+  document.getElementById('f-mhz').textContent = String(Math.floor(hz/1e6)).padStart(2,'0');
+  document.getElementById('f-khz').textContent = String(Math.floor((hz%1e6)/1e3)).padStart(3,'0');
+  document.getElementById('f-hz').textContent  = String(hz%1e3).padStart(3,'0');
 }
-
-function setRig(ok, lbl) {
-  document.getElementById('rig-dot').className = 'dot ' + (ok ? 'ok' : (lbl.includes('…') ? 'warn' : 'err'));
-  document.getElementById('rig-lbl').textContent = lbl;
-  document.getElementById('ptt-btn').className = ok ? 'rdy' : '';
-}
-
-// ── Rig-state verwerken ───────────────────────────────────────────────────────
-function applyState(s) {
-  if (s.frequencyHz !== undefined && s.frequencyHz > 0) {
-    currentHz = s.frequencyHz;
-    renderFreq(currentHz);
-    document.getElementById('foot-freq').textContent = fmtMHz(currentHz);
-  }
-  if (s.mode) {
-    currentMode = s.mode;
-    setMode(s.mode);
-    document.getElementById('foot-mode').textContent = s.mode;
-  }
-  if (s.signalStrength !== undefined) renderSmeter(s.signalStrength);
-  if (s.ptt !== undefined) {
-    pttActive = s.ptt;
-    document.getElementById('ptt-btn').className = s.ptt ? 'tx' : (document.getElementById('rig-dot').classList.contains('ok') ? 'rdy' : '');
-  }
-  if (s.rigctldRunning !== undefined)
-    setRig(s.rigctldRunning, s.rigctldRunning ? 'rigctld actief' : 'rigctld gestopt');
-  if (s.clientCount !== undefined)
-    document.getElementById('foot-clients').textContent = s.clientCount + ' client' + (s.clientCount === 1 ? '' : 's');
-}
-
-// ── Frequentie-display ────────────────────────────────────────────────────────
-function renderFreq(hz) {
-  if (!hz || editingFreq) return;
-  const s   = String(Math.round(hz)).padStart(9, '0');
-  document.getElementById('f-mhz').textContent = parseInt(s.slice(0, -6), 10);
-  document.getElementById('f-khz').textContent = s.slice(-6, -3);
-  document.getElementById('f-hz').textContent  = s.slice(-3);
-}
-
-function fmtMHz(hz) {
-  return (hz / 1e6).toFixed(6) + ' MHz';
-}
-
-// Freq klikken om direct in te voeren
-document.getElementById('freq-display').addEventListener('click', () => {
-  if (editingFreq) return;
-  editingFreq = true;
-  const inp = document.getElementById('freq-input');
-  const hnt = document.getElementById('freq-hint');
-  document.getElementById('freq-display').style.display = 'none';
-  inp.style.display = 'block';
-  hnt.style.display = 'block';
-  inp.value = currentHz || '';
-  inp.focus(); inp.select();
-});
-
-document.getElementById('freq-input').addEventListener('keydown', async e => {
-  if (e.key === 'Enter') {
-    const hz = parseInt(e.target.value);
-    if (hz > 0) await setFreq(hz);
-    endFreqEdit();
-  } else if (e.key === 'Escape') {
-    endFreqEdit();
-  }
-});
-
-function endFreqEdit() {
-  editingFreq = false;
-  document.getElementById('freq-display').style.display = '';
-  document.getElementById('freq-input').style.display   = 'none';
-  document.getElementById('freq-hint').style.display    = 'none';
-  renderFreq(currentHz);
-}
-
-async function setFreq(hz) {
-  try { await fetch('/api/freq', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ hz }) }); }
-  catch { /* negeren */ }
-}
-
-// ── Mode ──────────────────────────────────────────────────────────────────────
-document.querySelectorAll('.mode-btn').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    const mode = btn.dataset.mode;
-    try { await fetch('/api/mode', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ mode }) }); }
-    catch { /* negeren */ }
-  });
-});
-
 function setMode(mode) {
-  document.querySelectorAll('.mode-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.mode === mode);
+  const m = (mode||'').trim().toUpperCase();
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+}
+function setSMeter(s) {
+  const v = Math.max(0, Math.min(9, s|0));
+  document.querySelectorAll('.seg').forEach(seg => {
+    const n = +seg.dataset.s;
+    seg.className = 'seg' + (n <= v ? ' l'+n : '');
   });
-}
-
-// ── S-meter ───────────────────────────────────────────────────────────────────
-function renderSmeter(dBm) {
-  // S-einheid benadering: S9 ≈ −73 dBm, elke S-stap ≈ 6 dB
-  const s = Math.min(9, Math.max(0, Math.round((dBm + 127) / 6)));
-  for (let i = 1; i <= 9; i++) {
-    const el = document.getElementById('s' + i);
-    el.className = 'seg' + (i <= s ? ' l' + i : '');
-  }
   document.getElementById('smeter-val').textContent =
-    s === 0 ? 'S0' : s <= 9 ? 'S' + s : 'S9+' + ((s - 9) * 10) + 'dB';
+    v===0 ? 'S0 · geen signaal' : v===9 ? 'S9 · sterk signaal' : 'S'+v;
+}
+function setPtt(on) {
+  const btn = document.getElementById('ptt-btn');
+  if (on) { btn.textContent='TX — ZENDEN'; btn.className='tx'; }
+  else     { btn.textContent='RX'; btn.className = rigConnected?'rdy':''; }
 }
 
-// ── PTT ───────────────────────────────────────────────────────────────────────
-document.getElementById('ptt-btn').addEventListener('mousedown', () => setPtt(true));
-document.getElementById('ptt-btn').addEventListener('mouseup',   () => setPtt(false));
-document.getElementById('ptt-btn').addEventListener('mouseleave',() => { if (pttActive) setPtt(false); });
-document.getElementById('ptt-btn').addEventListener('touchstart', e => { e.preventDefault(); setPtt(true); });
-document.getElementById('ptt-btn').addEventListener('touchend',   e => { e.preventDefault(); setPtt(false); });
+const freqDisp  = document.getElementById('freq-display');
+const freqInput = document.getElementById('freq-input');
+const freqHint  = document.getElementById('freq-hint');
+freqDisp.addEventListener('click', () => {
+  freqDisp.style.display='none'; freqInput.style.display='block'; freqHint.style.display='block';
+  freqInput.focus();
+});
+freqInput.addEventListener('keydown', async e => {
+  if (e.key==='Enter') { const hz=parseInt(freqInput.value); if(hz>=1000) await hub('SetFreq',hz); hideFreq(); }
+  else if (e.key==='Escape') hideFreq();
+});
+freqInput.addEventListener('blur', hideFreq);
+function hideFreq(){ freqInput.style.display='none'; freqHint.style.display='none'; freqDisp.style.display=''; }
 
-async function setPtt(on) {
-  try { await fetch('/api/ptt', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ on }) }); }
-  catch { /* negeren */ }
+document.querySelectorAll('.mode-btn').forEach(b =>
+  b.addEventListener('click', () => hub('SetMode', b.dataset.mode)));
+
+let pttState = false;
+document.getElementById('ptt-btn').addEventListener('click', async () => {
+  pttState = !pttState;
+  try { await hub('SetPtt', pttState); } catch { pttState=!pttState; }
+});
+
+async function hub(method, ...args) {
+  try { await conn.invoke(method, ...args); } catch(e) { console.warn(method, e.message); }
 }
 </script>
 </body>
