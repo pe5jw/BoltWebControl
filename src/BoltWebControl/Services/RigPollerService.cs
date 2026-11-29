@@ -59,6 +59,7 @@ public class RigPollerService : BackgroundService
 
                 // Stuur ook naar de lokale WinForms UI (als die bestaat)
                 RigStateUpdated?.Invoke(state);
+                _log.LogDebug("Poll OK — {hz} Hz {mode}", state.FrequencyHz, state.Mode);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)

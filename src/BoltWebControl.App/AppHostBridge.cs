@@ -1,4 +1,5 @@
 using BoltCat.Core;
+using BoltWebControl.Hubs;
 using BoltWebControl.Services;
 using Microsoft.Extensions.Hosting;
 using Timer = System.Threading.Timer;
@@ -32,6 +33,9 @@ public sealed class AppHostBridge : IHostedService
         // Rig-state events abonneren
         _poller.RigStateUpdated += OnRigStateUpdated;
 
+        // Client-teller van RigHub abonneren
+        RigHub.ClientCountChanged += OnClientCountChanged;
+
         // Poll rigctld-status elke seconde (eenvoudiger dan events in Launcher)
         _statusTimer = new Timer(_ =>
         {
@@ -40,9 +44,11 @@ public sealed class AppHostBridge : IHostedService
             {
                 _lastRigctldRunning = running;
                 _host.RaiseRigctldState(running);
+                _host.RaiseLog($"rigctld {(running ? "actief" : "gestopt")}");
             }
         }, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
 
+        _host.RaiseLog("INFO: AppHostBridge gestart — rig-events actief");
         return Task.CompletedTask;
     }
 
@@ -50,11 +56,26 @@ public sealed class AppHostBridge : IHostedService
     {
         _statusTimer?.Dispose();
         _poller.RigStateUpdated -= OnRigStateUpdated;
+        RigHub.ClientCountChanged -= OnClientCountChanged;
         return Task.CompletedTask;
     }
 
     // ── privé ─────────────────────────────────────────────────────────────────
 
     private void OnRigStateUpdated(RigState state)
-        => _host.RaiseRigState(state);
+    {
+        _host.RaiseRigState(state);
+        // Log elke 10 seconden (niet elke 500ms — te veel ruis)
+        // Eerste update altijd loggen
+        if (_firstUpdate)
+        {
+            _firstUpdate = false;
+            _host.RaiseLog($"INFO: eerste rig-poll — {state.FrequencyHz} Hz, {state.Mode}");
+        }
+    }
+
+    private bool _firstUpdate = true;
+
+    private void OnClientCountChanged(int count)
+        => _host.RaiseClientCount(count);
 }
