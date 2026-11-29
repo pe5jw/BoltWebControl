@@ -15,7 +15,7 @@ public class RigSettings
     public string Host     { get => _host;     set => _host     = value?.Trim() ?? "localhost"; }
     public int    Port     { get => _port;     set => _port     = (value is > 0 and < 65536) ? value : 4532; }
     public string Rig      { get => _rig;      set => _rig      = value?.Trim() ?? "Auto"; }
-    public string SerialPort { get => _serPort;  set => _serPort  = value?.Trim() ?? ""; }
+    public string SerialPort { get => _serPort;  set => _serPort  = (value?.Trim() ?? "").ToUpperInvariant(); }
     public int    BaudRate { get => _baudRate; set => _baudRate = value > 0 ? value : 9600; }
 
     // Bekende Hamlib rig-modellen (model-nummer → naam) voor de dropdown

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\BoltCat.Core\BoltCat.Core.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR" Version="*" />
+    <PackageReference Include="System.IO.Ports" Version="*" />
   </ItemGroup>
 
   <!-- Kopieer bin\hamlib\ naar de build-output zodat rigctld.exe altijd naast de exe staat -->
