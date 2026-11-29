@@ -17,7 +17,7 @@ public class RigctldClient : IDisposable
     public string Host { get => _host; set => _host = value?.Trim() ?? "localhost"; }
     public int    Port { get => _port; set => _port = (value is > 0 and < 65536) ? value : 4532; }
 
-    public RigctldClient(string host = "localhost", int port = 4532, int timeoutMs = 2000)
+    public RigctldClient(string host = "localhost", int port = 4532, int timeoutMs = 3000)
     {
         _host    = host;
         _port    = port;

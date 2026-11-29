@@ -33,6 +33,7 @@ public sealed class AppHostBridge : IHostedService
     {
         // Rig-state events abonneren
         _poller.RigStateUpdated += OnRigStateUpdated;
+        _poller.RigPollError    += msg => _host.RaiseLog(msg);
 
         // Client-teller van RigHub abonneren
         RigHub.ClientCountChanged += OnClientCountChanged;
@@ -60,6 +61,7 @@ public sealed class AppHostBridge : IHostedService
     {
         _statusTimer?.Dispose();
         _poller.RigStateUpdated -= OnRigStateUpdated;
+        _poller.RigPollError    -= msg => _host.RaiseLog(msg);
         RigHub.ClientCountChanged -= OnClientCountChanged;
         _launcher.OutputLine -= msg => _host.RaiseLog(msg);
         return Task.CompletedTask;

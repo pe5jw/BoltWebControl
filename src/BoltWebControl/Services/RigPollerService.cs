@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.SignalR;
 namespace BoltWebControl.Services;
 
 /// <summary>
-/// Achtergrondservice: pollt rigctld elke 500 ms en pusht naar SignalR clients.
+/// Achtergrondservice: pollt rigctld en pusht naar SignalR clients.
 /// Stuurt RigUpdate bij succes, RigOffline bij verbindingsfout.
 /// PollNow() triggert een directe poll buiten de timer om (na SetFreq/SetMode/SetPtt).
 /// </summary>
@@ -14,8 +14,9 @@ public class RigPollerService : BackgroundService
     private readonly RigctldClient             _rig;
     private readonly IHubContext<RigHub>       _hub;
     private readonly ILogger<RigPollerService> _log;
-    private readonly TimeSpan _interval = TimeSpan.FromMilliseconds(500);
+    private readonly TimeSpan _interval = TimeSpan.FromMilliseconds(2000);
     private bool _lastOk = true;
+    private int  _errCount;
 
     // Triggered door PollNow() — reset de wachttimer zodat de volgende poll direct volgt
     private readonly SemaphoreSlim _pollTrigger = new(0, 1);
@@ -24,6 +25,11 @@ public class RigPollerService : BackgroundService
     /// Event voor de WinForms statusbalk — wordt aangeroepen na elke succesvolle poll.
     /// </summary>
     public event Action<RigState>? RigStateUpdated;
+
+    /// <summary>
+    /// Event voor de WinForms statusbalk — wordt aangeroepen bij eerste fout en elke 10e herhaling.
+    /// </summary>
+    public event Action<string>? RigPollError;
 
     public RigPollerService(RigctldClient rig, IHubContext<RigHub> hub, ILogger<RigPollerService> log)
     {
@@ -68,6 +74,18 @@ public class RigPollerService : BackgroundService
                 {
                     _log.LogWarning("rigctld niet bereikbaar: {msg}", ex.Message);
                     _lastOk = false;
+                    _errCount = 0;
+                    RigPollError?.Invoke($"FOUT: {ex.Message}");
+                }
+                else
+                {
+                    _errCount++;
+                    // Log elke 10e fout zodat je in StatusForm kunt zien wat er misgaat
+                    if (_errCount % 10 == 0)
+                    {
+                        _log.LogWarning("rigctld fout #{n}: {msg}", _errCount, ex.Message);
+                        RigPollError?.Invoke($"FOUT #{_errCount}: {ex.Message}");
+                    }
                 }
                 try
                 {
