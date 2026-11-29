@@ -457,10 +457,10 @@ public sealed class StatusForm : Form
     {
         if (InvokeRequired) { BeginInvoke(() => OnRigStateChanged(state)); return; }
 
-        _lblFreq.Text = FormatFreq(state.FrequencyHz);
+        _lblFreq.Text = FormatFreq(state.FrequencyHz ?? 0);
         _lblMode.Text = state.Mode ?? "—";
         _lblPtt.Text  = state.Ptt ? "  🔴 TX" : "";
-        _barRight.Text = $"{FormatFreq(state.FrequencyHz)}  {state.Mode}";
+        _barRight.Text = $"{FormatFreq(state.FrequencyHz ?? 0)}  {state.Mode}";
     }
 
     private void OnClientCountChanged(int count)
