@@ -124,6 +124,8 @@ public sealed class RigctldLauncher : IDisposable
         var sb = new System.Text.StringBuilder();
         sb.Append($"-m {model}");
         sb.Append($" -t {s.Port}");
+        // Forceer IPv4 — Windows lost "localhost" soms op als ::1 (IPv6)
+        sb.Append($" -T {(s.Host == "localhost" ? "127.0.0.1" : s.Host)}");
         if (!string.IsNullOrWhiteSpace(s.SerialPort)) sb.Append($" -r \"{s.SerialPort}\"");
         if (s.BaudRate > 0) sb.Append($" -s {s.BaudRate}");
         sb.Append(" -v");
