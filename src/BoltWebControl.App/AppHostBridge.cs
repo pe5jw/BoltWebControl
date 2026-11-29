@@ -1,3 +1,4 @@
+using System.Threading;
 using BoltCat.Core;
 using BoltWebControl.Hubs;
 using BoltWebControl.Services;
@@ -36,6 +37,9 @@ public sealed class AppHostBridge : IHostedService
         // Client-teller van RigHub abonneren
         RigHub.ClientCountChanged += OnClientCountChanged;
 
+        // rigctld output doorsturen naar StatusForm log
+        _launcher.OutputLine += msg => _host.RaiseLog(msg);
+
         // Poll rigctld-status elke seconde (eenvoudiger dan events in Launcher)
         _statusTimer = new Timer(_ =>
         {
@@ -57,24 +61,22 @@ public sealed class AppHostBridge : IHostedService
         _statusTimer?.Dispose();
         _poller.RigStateUpdated -= OnRigStateUpdated;
         RigHub.ClientCountChanged -= OnClientCountChanged;
+        _launcher.OutputLine -= msg => _host.RaiseLog(msg);
         return Task.CompletedTask;
     }
 
     // ── privé ─────────────────────────────────────────────────────────────────
 
+    private int _pollCount;
+
     private void OnRigStateUpdated(RigState state)
     {
         _host.RaiseRigState(state);
-        // Log elke 10 seconden (niet elke 500ms — te veel ruis)
-        // Eerste update altijd loggen
-        if (_firstUpdate)
-        {
-            _firstUpdate = false;
-            _host.RaiseLog($"INFO: eerste rig-poll — {state.FrequencyHz} Hz, {state.Mode}");
-        }
+        // Log elke 20 polls (~10 sec) zodat je kunt zien dat de bridge werkt
+        int n = Interlocked.Increment(ref _pollCount);
+        if (n == 1 || n % 20 == 0)
+            _host.RaiseLog($"INFO: rig-poll #{n} — {state.FrequencyHz} Hz, {state.Mode}");
     }
-
-    private bool _firstUpdate = true;
 
     private void OnClientCountChanged(int count)
         => _host.RaiseClientCount(count);

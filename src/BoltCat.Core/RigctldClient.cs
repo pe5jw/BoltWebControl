@@ -28,7 +28,7 @@ public class RigctldClient : IDisposable
 
     public async Task<RigState> GetStateAsync(CancellationToken ct = default)
     {
-        // Freq is verplicht — gooit een exception als rigctld niet bereikbaar is
+        // Freq is verplicht — gooit een exception als rigctld niet bereikbaar is of RPRT -1 geeft
         long freq = await GetFrequencyAsync(ct);
 
         // Mode/PTT/S-meter zijn optioneel — fout → default waarde
@@ -47,13 +47,23 @@ public class RigctldClient : IDisposable
     public async Task<long> GetFrequencyAsync(CancellationToken ct = default)
     {
         string r = await SendCommandAsync("f\n", ct);
-        return long.TryParse(r.Trim(), out long hz) ? hz : 0;
+        // RPRT -1 of andere foutcode → gooi exception zodat poller RigOffline stuurt
+        if (r.Contains("RPRT"))
+            throw new InvalidOperationException($"rigctld fout: {r.Trim()}");
+        if (!long.TryParse(r.Trim(), out long hz) || hz <= 0)
+            throw new InvalidOperationException($"ongeldige frequentie: '{r.Trim()}'");
+        return hz;
     }
 
     public async Task<string> GetModeAsync(CancellationToken ct = default)
     {
         string r = await SendCommandAsync("m\n", ct);
-        return r.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "?";
+        // FT-897D (en andere rigs) geeft: "USB\n2400\n" of "USB\n0\n"
+        // Neem alleen de eerste niet-lege regel
+        var lines = r.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Sla RPRT-regels over
+        var mode = lines.FirstOrDefault(l => !l.StartsWith("RPRT"))?.Trim();
+        return string.IsNullOrEmpty(mode) ? "?" : mode;
     }
 
     public async Task<bool> GetPttAsync(CancellationToken ct = default)
@@ -66,11 +76,29 @@ public class RigctldClient : IDisposable
     public async Task<int> GetSMeterAsync(CancellationToken ct = default)
     {
         string r = await SendCommandAsync("l STRENGTH\n", ct);
-        if (!double.TryParse(r.Trim(), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double dbm))
-            return 0;
-        // S9 = -73 dBm; 6 dB per S-punt; clamp 0–9
-        return Math.Clamp((int)Math.Round((dbm + 127) / 6.0), 0, 9);
+        // Negeer RPRT-antwoord
+        if (r.Contains("RPRT")) return 0;
+        // Hamlib geeft signaalsterkte als integer (0-255) of als dBm float
+        var line = r.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .FirstOrDefault(l => !l.StartsWith("RPRT"));
+        if (line == null) return 0;
+        if (double.TryParse(line, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double val))
+        {
+            // Hamlib STRENGTH waarde: 0–255 (waarbij 0=S0, 255=S9+60)
+            // Óf dBm: S9 = -73 dBm, 6 dB per S-punt
+            if (val > 10)
+            {
+                // Waarschijnlijk 0–255 Hamlib-schaal
+                return Math.Clamp((int)Math.Round(val / 255.0 * 9), 0, 9);
+            }
+            else
+            {
+                // Waarschijnlijk negatieve dBm
+                return Math.Clamp((int)Math.Round((val + 127) / 6.0), 0, 9);
+            }
+        }
+        return 0;
     }
 
     // ── Setters ───────────────────────────────────────────────────────────

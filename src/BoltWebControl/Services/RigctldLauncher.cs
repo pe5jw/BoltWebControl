@@ -23,6 +23,9 @@ public sealed class RigctldLauncher : IDisposable
     public bool   IsRunning  { get { lock (_lock) { return _proc is { HasExited: false }; } } }
     public string LastOutput { get; private set; } = "";
 
+    /// <summary>Rigctld stdout/stderr output — voor de WinForms statusbalk.</summary>
+    public event Action<string>? OutputLine;
+
     public RigctldLauncher(ILogger<RigctldLauncher> log) => _log = log;
 
     // ── Rig-lijst via rigctld --list ──────────────────────────────────────
@@ -128,8 +131,8 @@ public sealed class RigctldLauncher : IDisposable
             };
 
             _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            _proc.OutputDataReceived += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); } };
-            _proc.ErrorDataReceived  += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); } };
+            _proc.OutputDataReceived += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); OutputLine?.Invoke("[rigctld] " + e.Data); } };
+            _proc.ErrorDataReceived  += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); OutputLine?.Invoke("[rigctld] " + e.Data); } };
             _proc.Exited             += (_, _) => _log.LogWarning("rigctld afgesloten (exit {c})", _proc.ExitCode);
 
             try
