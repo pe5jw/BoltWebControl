@@ -48,8 +48,8 @@ public sealed class RigctldLauncher : IDisposable
             };
 
             _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            _proc.OutputDataReceived += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogDebug("[rigctld] {d}", e.Data); } };
-            _proc.ErrorDataReceived  += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogDebug("[rigctld] {d}", e.Data); } };
+            _proc.OutputDataReceived += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); } };
+            _proc.ErrorDataReceived  += (_, e) => { if (e.Data != null) { LastOutput = e.Data; _log.LogInformation("[rigctld] {d}", e.Data); } };
             _proc.Exited             += (_, _) => _log.LogWarning("rigctld afgesloten (exit {c})", _proc.ExitCode);
 
             try
