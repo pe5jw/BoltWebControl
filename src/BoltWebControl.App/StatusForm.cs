@@ -511,9 +511,12 @@ public sealed class StatusForm : Form
     private void OnQuit(object? s, EventArgs e)
     {
         _tray.Visible = false;
-        _host.Stop();
-        Application.Exit();
-        Environment.Exit(0);   // zorgt dat dotnet run ook stopt
+        // Stop de host op een achtergrond-thread zodat de UI niet blokkeert
+        Task.Run(() =>
+        {
+            try { _host.Stop(); } catch { }
+            Environment.Exit(0);
+        });
     }
 
     private void HideToTray()
