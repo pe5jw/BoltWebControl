@@ -141,7 +141,7 @@
   </div>
   <div class="field">
     <label>Seriële poort</label>
-    <input id="s-serport" type="text" placeholder="COM3 / /dev/ttyUSB0" style="min-width:140px">
+    <select id="s-serport" style="min-width:140px"><option value="">— laden… —</option></select>
   </div>
   <div class="field">
     <label>Baudrate</label>
@@ -341,7 +341,27 @@ async function loadSettings() {
 
     document.getElementById('s-host').value    = s.host;
     document.getElementById('s-port').value    = s.port;
-    document.getElementById('s-serport').value = s.serialPort ?? '';
+    // Seriële poort dropdown
+    const portSel = document.getElementById('s-serport');
+    portSel.innerHTML = '';
+    const ports = s.knownPorts || [];
+    if (ports.length === 0) {
+      portSel.innerHTML = '<option value="">— geen poorten gevonden —</option>';
+    } else {
+      ports.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p; opt.textContent = p;
+        if (p === (s.serialPort ?? '').toUpperCase()) opt.selected = true;
+        portSel.appendChild(opt);
+      });
+    }
+    // Handmatige invoer als huidig poort niet in lijst staat
+    const cur = (s.serialPort ?? '').toUpperCase();
+    if (cur && !ports.map(p => p.toUpperCase()).includes(cur)) {
+      const opt = document.createElement('option');
+      opt.value = cur; opt.textContent = cur + ' (niet gevonden)'; opt.selected = true;
+      portSel.insertBefore(opt, portSel.firstChild);
+    }
 
     // Rig dropdown
     const sel = document.getElementById('s-rig');

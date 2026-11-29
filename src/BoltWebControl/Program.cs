@@ -59,6 +59,7 @@ app.MapGet("/api/settings", (RigSettings s, RigctldLauncher launcher) => Results
     s.Host, s.Port, s.Rig, s.SerialPort, s.BaudRate,
     knownRigs      = RigSettings.KnownRigs.Select(r => new { r.Model, r.Name }),
     knownBaudRates = RigSettings.KnownBaudRates,
+    knownPorts     = System.IO.Ports.SerialPort.GetPortNames().OrderBy(p => p),
     rigctldRunning = launcher.IsRunning,
 }));
 
