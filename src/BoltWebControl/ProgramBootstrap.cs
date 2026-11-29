@@ -122,9 +122,10 @@ public static class ProgramBootstrap
         {
             try
             {
-                var exe = RigctldProcess.FindExecutable(s.RigctldPath);
+                var exe = RigctldProcess.FindExecutable(s.RigctldPath)
+                           ?? throw new InvalidOperationException("rigctld niet gevonden");
                 var models = await RigctldProcess.ListModelsAsync(exe, ct);
-                return Results.Ok(models.Select(m => new { m.Model, m.Name, m.Manufacturer }));
+                return Results.Ok(models.Select(m => new { Model = m.Number, Name = m.Model, m.Manufacturer }));
             }
             catch (Exception ex)
             {
