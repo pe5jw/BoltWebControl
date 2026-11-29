@@ -23,6 +23,7 @@ public sealed class StatusForm : Form
     private readonly Label       _lblClients;
     private readonly Button      _btnRigctld;
     private readonly Button      _btnOpenBrowser;
+    private readonly Button      _btnQuit;
     private readonly RichTextBox _logBox;
     private readonly StatusStrip _statusBar;
     private readonly ToolStripStatusLabel _barLeft;
@@ -236,9 +237,24 @@ public sealed class StatusForm : Form
         };
         _btnOpenBrowser.Click += (_, _) => OpenBrowser();
 
+        _btnQuit = new Button
+        {
+            Text      = "✕  Afsluiten",
+            AutoSize  = true,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(80, 0, 0),
+            ForeColor = Color.White,
+            Cursor    = Cursors.Hand,
+            Margin    = new Padding(4, 0, 0, 0),
+        };
+        _btnQuit.FlatAppearance.BorderSize = 0;
+        _btnQuit.Click += (_, _) => OnQuit(null, EventArgs.Empty);
+
         pBtns.Controls.Add(_btnRigctld);
         pBtns.Controls.Add(new Label { Width = 8 }); // spacer
         pBtns.Controls.Add(_btnOpenBrowser);
+        pBtns.Controls.Add(new Label { Width = 8 }); // spacer
+        pBtns.Controls.Add(_btnQuit);
 
         // ── Log-box ───────────────────────────────────────────────────────────
         _logBox = new RichTextBox
@@ -497,6 +513,7 @@ public sealed class StatusForm : Form
         _tray.Visible = false;
         _host.Stop();
         Application.Exit();
+        Environment.Exit(0);   // zorgt dat dotnet run ook stopt
     }
 
     private void HideToTray()
