@@ -76,10 +76,9 @@ public sealed class AppHost : IDisposable
         // ── Dezelfde service-setup als BoltWebControl/Program.cs ──────────────
         ProgramBootstrap.ConfigureServices(builder);
 
-        // Bridge: koppelt poller/launcher events aan onze UI-events
+        // Bridge: koppelt poller/controller events aan onze UI-events
         builder.Services.AddSingleton<AppHostBridge>(sp =>
             new AppHostBridge(this,
-                sp.GetRequiredService<RigctldLauncher>(),
                 sp.GetRequiredService<RigPollerService>()));
         builder.Services.AddHostedService(sp => sp.GetRequiredService<AppHostBridge>());
 

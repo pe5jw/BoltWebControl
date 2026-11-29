@@ -1,57 +1,38 @@
-using System.Threading;
 using BoltCat.Core;
 using BoltWebControl.Hubs;
 using BoltWebControl.Services;
 using Microsoft.Extensions.Hosting;
-using Timer = System.Threading.Timer;
 
 namespace BoltWebControl.App;
 
 /// <summary>
-/// Hosted service (leeft in de DI-container van ASP.NET Core) die rig-events
-/// en rigctld-statuswijzigingen doorstuurt naar de WinForms UI via AppHost.
+/// Hosted service die rig-events en rigctld-statuswijzigingen doorstuurt naar de WinForms UI.
+/// RigctldLauncher is vervangen door RigController (binnen RigPollerService).
 /// </summary>
 public sealed class AppHostBridge : IHostedService
 {
-    private readonly AppHost          _host;
-    private readonly RigctldLauncher  _launcher;
-    private readonly RigPollerService _poller;
+    private readonly AppHost           _host;
+    private readonly RigPollerService  _poller;
 
-    private bool   _lastRigctldRunning;
-    private Timer? _statusTimer;
-
-    public AppHostBridge(AppHost host, RigctldLauncher launcher, RigPollerService poller)
+    public AppHostBridge(AppHost host, RigPollerService poller)
     {
-        _host     = host;
-        _launcher = launcher;
-        _poller   = poller;
+        _host   = host;
+        _poller = poller;
     }
-
-    // ── IHostedService ────────────────────────────────────────────────────────
 
     public Task StartAsync(CancellationToken ct)
     {
-        // Rig-state events abonneren
         _poller.RigStateUpdated += OnRigStateUpdated;
         _poller.RigPollError    += msg => _host.RaiseLog(msg);
 
-        // Client-teller van RigHub abonneren
+        // rigctld output via RigController.RigctldOutput
+        _poller.Controller.RigctldOutput += line => _host.RaiseLog($"rigctld> {line}");
+
+        // Client-teller van RigHub
         RigHub.ClientCountChanged += OnClientCountChanged;
 
-        // rigctld output doorsturen naar StatusForm log
-        _launcher.OutputLine += msg => _host.RaiseLog(msg);
-
-        // Poll rigctld-status elke seconde (eenvoudiger dan events in Launcher)
-        _statusTimer = new Timer(_ =>
-        {
-            bool running = _launcher.IsRunning;
-            if (running != _lastRigctldRunning)
-            {
-                _lastRigctldRunning = running;
-                _host.RaiseRigctldState(running);
-                _host.RaiseLog($"rigctld {(running ? "actief" : "gestopt")}");
-            }
-        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        // Verbindingsstatus doorsturen naar StatusForm
+        _poller.Controller.StateChanged += OnControllerStateChanged;
 
         _host.RaiseLog("INFO: AppHostBridge gestart — rig-events actief");
         return Task.CompletedTask;
@@ -59,26 +40,26 @@ public sealed class AppHostBridge : IHostedService
 
     public Task StopAsync(CancellationToken ct)
     {
-        _statusTimer?.Dispose();
-        _poller.RigStateUpdated -= OnRigStateUpdated;
-        _poller.RigPollError    -= msg => _host.RaiseLog(msg);
-        RigHub.ClientCountChanged -= OnClientCountChanged;
-        _launcher.OutputLine -= msg => _host.RaiseLog(msg);
+        _poller.RigStateUpdated           -= OnRigStateUpdated;
+        _poller.RigPollError              -= msg => _host.RaiseLog(msg);
+        _poller.Controller.RigctldOutput  -= line => _host.RaiseLog($"rigctld> {line}");
+        _poller.Controller.StateChanged   -= OnControllerStateChanged;
+        RigHub.ClientCountChanged         -= OnClientCountChanged;
         return Task.CompletedTask;
     }
-
-    // ── privé ─────────────────────────────────────────────────────────────────
 
     private int _pollCount;
 
     private void OnRigStateUpdated(RigState state)
     {
         _host.RaiseRigState(state);
-        // Log elke 20 polls (~10 sec) zodat je kunt zien dat de bridge werkt
         int n = Interlocked.Increment(ref _pollCount);
         if (n == 1 || n % 20 == 0)
-            _host.RaiseLog($"INFO: rig-poll #{n} — {state.FrequencyHz} Hz, {state.Mode}");
+            _host.RaiseLog($"INFO: rig-poll #{n} — {state.FrequencyA} Hz, {state.Mode}");
     }
+
+    private void OnControllerStateChanged(RigState state)
+        => _host.RaiseRigctldState(state.Connected);
 
     private void OnClientCountChanged(int count)
         => _host.RaiseClientCount(count);

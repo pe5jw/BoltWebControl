@@ -5,24 +5,22 @@ using Microsoft.AspNetCore.SignalR;
 namespace BoltWebControl.Hubs;
 
 /// <summary>
-/// SignalR hub — clients verbinden en ontvangen rig-updates via RigPollerService.
-/// Na elk CAT-commando wordt PollNow() aangeroepen voor directe terugkoppeling.
+/// SignalR hub — clients verbinden en sturen CAT-commando's.
+/// Na elk commando triggert PollNow() een directe poll voor snelle terugkoppeling.
 /// </summary>
 public class RigHub : Hub
 {
-    private readonly RigctldClient    _rig;
     private readonly RigPollerService _poller;
     private static int _clientCount;
 
-    /// <summary>Aantal verbonden SignalR-clients (bijgehouden via Connected/Disconnected).</summary>
+    /// <summary>Aantal verbonden SignalR-clients.</summary>
     public static int ClientCount => _clientCount;
 
     /// <summary>Event voor de WinForms UI — wordt aangeroepen als het client-aantal wijzigt.</summary>
     public static event Action<int>? ClientCountChanged;
 
-    public RigHub(RigctldClient rig, RigPollerService poller)
+    public RigHub(RigPollerService poller)
     {
-        _rig    = rig;
         _poller = poller;
     }
 
@@ -42,19 +40,32 @@ public class RigHub : Hub
 
     public async Task SetFreq(long hz)
     {
-        await _rig.SetFrequencyAsync(hz);
+        _poller.Controller.TuneTo(hz);
         _poller.PollNow();
+        await Task.CompletedTask;
     }
 
     public async Task SetMode(string mode)
     {
-        await _rig.SetModeAsync(mode);
+        await _poller.Controller.SetModeAsync(mode);
         _poller.PollNow();
     }
 
     public async Task SetPtt(bool on)
     {
-        await _rig.SetPttAsync(on);
+        await _poller.Controller.SetPttAsync(on);
+        _poller.PollNow();
+    }
+
+    public async Task SetSplit(bool on)
+    {
+        await _poller.Controller.SetSplitAsync(on);
+        _poller.PollNow();
+    }
+
+    public async Task SwapVfo()
+    {
+        await _poller.Controller.SwapVfoAsync();
         _poller.PollNow();
     }
 }

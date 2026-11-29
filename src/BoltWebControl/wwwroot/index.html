@@ -111,7 +111,7 @@
   <div id="foot">
     <span>PE5JW</span>
     <span id="ts">&mdash;</span>
-    <span class="r">BoltWebControl v0.1</span>
+    <span class="r">BoltWebControl v0.2</span>
   </div>
 </main>
 <script src="/hubs/signalr.min.js"></script>
@@ -136,7 +136,15 @@ const conn = new signalR.HubConnectionBuilder()
   .withAutomaticReconnect([500,1000,2000,5000])
   .build();
 
-conn.on('RigUpdate', s => { setRig(true); updateUI(s); });
+conn.on('RigUpdate', s => {
+  // s.connected is aanwezig in de nieuwe RigState; bij null/undefined aannemen dat het OK is
+  if (s.connected === false) {
+    setRig(false, 'rig: ' + (s.error || 'offline'));
+  } else {
+    setRig(true);
+    updateUI(s);
+  }
+});
 conn.on('RigOffline', msg => setRig(false, 'rigctld: '+(msg||'offline')));
 conn.onreconnecting(() => setHub(false,'Herverbinden…'));
 conn.onreconnected(()  => setHub(true, 'Verbonden'));
@@ -148,16 +156,26 @@ conn.onclose(()        => setHub(false,'Verbroken'));
     setHub(true, 'Verbonden');
     try {
       const r = await fetch('/api/status');
-      if (r.ok) { updateUI(await r.json()); setRig(true); }
-      else setRig(false, 'rigctld: niet bereikbaar');
+      if (r.ok) {
+        const s = await r.json();
+        if (s.connected !== false) { updateUI(s); setRig(true); }
+        else setRig(false, s.error || 'rigctld: niet bereikbaar');
+      } else setRig(false, 'rigctld: niet bereikbaar');
     } catch { setRig(false, 'rigctld: niet bereikbaar'); }
   } catch(e) { setHub(false, 'Fout: '+e.message); }
 })();
 
 function updateUI(s) {
-  setFreqDisplay(s.frequencyHz);
+  // frequencyA is de nieuwe naam; frequencyHz is de backward-compat alias
+  const hz = s.frequencyA ?? s.frequencyHz ?? 0;
+  setFreqDisplay(hz);
   setMode(s.mode);
-  setSMeter(s.sMeter);
+  // strengthDb → S-eenheden: 1 S = 6 dB, S9 = 0 dB
+  // sMeter is de backward-compat alias (al uitgerekend op de server)
+  const sMeterVal = (s.sMeter != null)
+    ? s.sMeter
+    : (s.strengthDb != null ? Math.max(0, Math.min(9, 9 + Math.round(s.strengthDb / 6))) : 0);
+  setSMeter(sMeterVal, s.strengthDb);
   setPtt(s.ptt);
   document.getElementById('ts').textContent = 'Bijgewerkt: ' + new Date().toLocaleTimeString('nl-NL');
 }
@@ -170,14 +188,18 @@ function setMode(mode) {
   const m = (mode||'').trim().toUpperCase();
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
 }
-function setSMeter(s) {
+function setSMeter(s, db) {
   const v = Math.max(0, Math.min(9, s|0));
   document.querySelectorAll('.seg').forEach(seg => {
     const n = +seg.dataset.s;
     seg.className = 'seg' + (n <= v ? ' l'+n : '');
   });
-  document.getElementById('smeter-val').textContent =
-    v===0 ? 'S0 · geen signaal' : v===9 ? 'S9 · sterk signaal' : 'S'+v;
+  let label;
+  if (db != null && db > 0) label = `S9+${db} dB`;
+  else if (v === 0) label = 'S0 · geen signaal';
+  else if (v === 9) label = 'S9 · sterk signaal';
+  else label = 'S' + v;
+  document.getElementById('smeter-val').textContent = label;
 }
 function setPtt(on) {
   const btn = document.getElementById('ptt-btn');

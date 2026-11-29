@@ -5,103 +5,118 @@ using Microsoft.AspNetCore.SignalR;
 namespace BoltWebControl.Services;
 
 /// <summary>
-/// Achtergrondservice: pollt rigctld en pusht naar SignalR clients.
-/// Stuurt RigUpdate bij succes, RigOffline bij verbindingsfout.
-/// PollNow() triggert een directe poll buiten de timer om (na SetFreq/SetMode/SetPtt).
+/// Achtergrondservice die RigController omwikkelt en rig-updates naar SignalR clients pusht.
+/// RigController beheert de persistente TCP-verbinding, de poller en het rigctld-proces.
 /// </summary>
-public class RigPollerService : BackgroundService
+public class RigPollerService : IHostedService, IAsyncDisposable
 {
-    private readonly RigctldClient             _rig;
-    private readonly IHubContext<RigHub>       _hub;
-    private readonly ILogger<RigPollerService> _log;
-    private readonly TimeSpan _interval = TimeSpan.FromMilliseconds(2000);
-    private bool _lastOk = true;
-    private int  _errCount;
+    private readonly RigController              _controller;
+    private readonly RigSettings                _settings;
+    private readonly IHubContext<RigHub>        _hub;
+    private readonly ILogger<RigPollerService>  _log;
 
-    // Triggered door PollNow() — reset de wachttimer zodat de volgende poll direct volgt
-    private readonly SemaphoreSlim _pollTrigger = new(0, 1);
-
-    /// <summary>
-    /// Event voor de WinForms statusbalk — wordt aangeroepen na elke succesvolle poll.
-    /// </summary>
+    /// <summary>Event voor de WinForms statusbalk — na elke poll met gewijzigde state.</summary>
     public event Action<RigState>? RigStateUpdated;
 
-    /// <summary>
-    /// Event voor de WinForms statusbalk — wordt aangeroepen bij eerste fout en elke 10e herhaling.
-    /// </summary>
+    /// <summary>Event voor de WinForms statusbalk — foutmelding of diagnose-bericht.</summary>
     public event Action<string>? RigPollError;
 
-    public RigPollerService(RigctldClient rig, IHubContext<RigHub> hub, ILogger<RigPollerService> log)
+    /// <summary>Toegang tot de onderliggende RigController (voor RigHub CAT-commando's).</summary>
+    public RigController Controller => _controller;
+
+    public RigPollerService(
+        RigSettings settings,
+        IHubContext<RigHub> hub,
+        ILogger<RigPollerService> log)
     {
-        _rig = rig; _hub = hub; _log = log;
+        _settings   = settings;
+        _hub        = hub;
+        _log        = log;
+        _controller = new RigController();
+
+        _controller.StateChanged  += OnStateChanged;
+        _controller.Notice        += OnNotice;
+        _controller.RigctldOutput += OnRigctldOutput;
+    }
+
+    public async Task StartAsync(CancellationToken ct)
+    {
+        _log.LogInformation("RigPollerService gestart — verbinding maken met radio...");
+        var conn = _settings.ToConnection();
+        try
+        {
+            await _controller.ConnectAsync(conn, ct);
+        }
+        catch (Exception ex)
+        {
+            // Verbindingsfout laat de service niet crashen; de poller herprobeert vanzelf.
+            _log.LogWarning("Verbinding mislukt bij opstarten: {msg}", ex.Message);
+            RigPollError?.Invoke($"Opstarten mislukt: {ex.Message}");
+        }
+    }
+
+    public async Task StopAsync(CancellationToken ct)
+    {
+        _log.LogInformation("RigPollerService stopt...");
+        await _controller.DisconnectAsync();
     }
 
     /// <summary>
-    /// Vraag een directe poll aan (vanuit RigHub na een CAT-commando).
-    /// Geen effect als er al een poll gepland staat.
+    /// Vraag een directe poll aan — aanroepen vanuit RigHub na een CAT-commando.
     /// </summary>
-    public void PollNow()
+    public void PollNow() => _controller.RefreshNow();
+
+    /// <summary>
+    /// Herverbinden met nieuwe instellingen (bijv. na /api/settings POST).
+    /// </summary>
+    public async Task ReconnectAsync(CancellationToken ct = default)
     {
-        // TryRelease: als de semaphore al op 1 staat (nog niet geconsumeerd) doen we niets
-        if (_pollTrigger.CurrentCount == 0)
-            _pollTrigger.Release();
+        await _controller.DisconnectAsync();
+        var conn = _settings.ToConnection();
+        await _controller.ConnectAsync(conn, ct);
     }
 
-    protected override async Task ExecuteAsync(CancellationToken ct)
+    // ── Event-doorstuurders ───────────────────────────────────────────────────
+
+    private void OnStateChanged(RigState state)
     {
-        _log.LogInformation("RigPoller gestart — pollt elke {ms} ms", _interval.TotalMilliseconds);
+        // Push naar alle SignalR clients — fire-and-forget, fouten loggen we
+        _ = _hub.Clients.All.SendAsync("RigUpdate", state)
+            .ContinueWith(t =>
+            {
+                if (t.IsFaulted)
+                    _log.LogDebug("SignalR push fout: {ex}", t.Exception?.GetBaseException().Message);
+            }, TaskScheduler.Default);
 
-        while (!ct.IsCancellationRequested)
+        // Stuur ook naar de lokale WinForms UI
+        RigStateUpdated?.Invoke(state);
+
+        if (state.Connected)
+            _log.LogDebug("Poll OK — {hz} Hz {mode}", state.FrequencyA, state.Mode);
+        else
         {
-            try
-            {
-                var state = await _rig.GetStateAsync(ct);
-                if (!_lastOk)
-                {
-                    _log.LogInformation("rigctld weer bereikbaar");
-                    _lastOk = true;
-                }
-                await _hub.Clients.All.SendAsync("RigUpdate", state, cancellationToken: ct);
-
-                // Stuur ook naar de lokale WinForms UI (als die bestaat)
-                RigStateUpdated?.Invoke(state);
-                _log.LogDebug("Poll OK — {hz} Hz {mode}", state.FrequencyHz, state.Mode);
-            }
-            catch (OperationCanceledException) { break; }
-            catch (Exception ex)
-            {
-                if (_lastOk)
-                {
-                    _log.LogWarning("rigctld niet bereikbaar: {msg}", ex.Message);
-                    _lastOk = false;
-                    _errCount = 0;
-                    RigPollError?.Invoke($"FOUT: {ex.Message}");
-                }
-                else
-                {
-                    _errCount++;
-                    // Log elke 10e fout zodat je in StatusForm kunt zien wat er misgaat
-                    if (_errCount % 10 == 0)
-                    {
-                        _log.LogWarning("rigctld fout #{n}: {msg}", _errCount, ex.Message);
-                        RigPollError?.Invoke($"FOUT #{_errCount}: {ex.Message}");
-                    }
-                }
-                try
-                {
-                    await _hub.Clients.All.SendAsync("RigOffline", "niet bereikbaar", cancellationToken: ct);
-                }
-                catch { }
-            }
-
-            // Wacht op timer OF op PollNow() trigger — wat het eerste komt
-            try
-            {
-                await _pollTrigger.WaitAsync(_interval, ct);
-                // Trigger ontvangen: kleine pauze zodat rigctld het commando kan verwerken
-                await Task.Delay(80, ct);
-            }
-            catch (OperationCanceledException) { break; }
+            _log.LogDebug("Rig offline: {err}", state.Error);
+            _ = _hub.Clients.All.SendAsync("RigOffline", state.Error ?? "niet bereikbaar")
+                .ContinueWith(_ => { }, TaskScheduler.Default);
         }
+    }
+
+    private void OnNotice(string msg)
+    {
+        _log.LogInformation("RigController: {msg}", msg);
+        RigPollError?.Invoke(msg);
+    }
+
+    private void OnRigctldOutput(string line)
+    {
+        _log.LogDebug("rigctld> {line}", line);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _controller.StateChanged  -= OnStateChanged;
+        _controller.Notice        -= OnNotice;
+        _controller.RigctldOutput -= OnRigctldOutput;
+        await _controller.DisposeAsync();
     }
 }

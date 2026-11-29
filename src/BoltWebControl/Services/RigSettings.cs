@@ -1,24 +1,67 @@
+using BoltCat.Core;
+
 namespace BoltWebControl.Services;
 
 /// <summary>
 /// Live-configuratie voor de rigctld verbinding.
-/// Singleton — wordt gedeeld door RigPollerService, settings-endpoint en RigctldLauncher.
+/// Singleton — gedeeld door RigPollerService, settings-endpoint en RigController.
 /// </summary>
 public class RigSettings
 {
     private string _host     = "localhost";
-    private int    _port     = 4532;
-    private string _rig      = "Auto";
+    private int    _port     = RigctldProtocol.DefaultPort;
+    private int    _rigModel = 1;
     private string _serPort  = "";
     private int    _baudRate = 9600;
 
-    public string Host     { get => _host;     set => _host     = value?.Trim() ?? "localhost"; }
-    public int    Port     { get => _port;     set => _port     = (value is > 0 and < 65536) ? value : 4532; }
-    public string Rig      { get => _rig;      set => _rig      = value?.Trim() ?? "Auto"; }
-    public string SerialPort { get => _serPort;  set => _serPort  = (value?.Trim() ?? "").ToUpperInvariant(); }
-    public int    BaudRate { get => _baudRate; set => _baudRate = value > 0 ? value : 9600; }
+    public string Host      { get => _host;     set => _host     = value?.Trim() ?? "localhost"; }
+    public int    Port      { get => _port;     set => _port     = (value is > 0 and < 65536) ? value : RigctldProtocol.DefaultPort; }
 
-    // Bekende Hamlib rig-modellen (model-nummer → naam) voor de dropdown
+    /// <summary>Hamlib modelnummer (rigctld -l). 1 = Dummy.</summary>
+    public int    RigModel  { get => _rigModel; set => _rigModel = value > 0 ? value : 1; }
+
+    /// <summary>Verouderd: string-alias voor RigModel ("Auto" → model 1). Blijft voor appsettings.json compat.</summary>
+    public string Rig
+    {
+        get => _rigModel.ToString();
+        set
+        {
+            if (int.TryParse(value?.Trim(), out int m) && m > 0)
+                _rigModel = m;
+            else if (value is null or "Auto")
+                _rigModel = 1;
+        }
+    }
+
+    public string SerialPort { get => _serPort;  set => _serPort  = (value?.Trim() ?? "").ToUpperInvariant(); }
+    public int    BaudRate   { get => _baudRate; set => _baudRate = value > 0 ? value : 9600; }
+
+    /// <summary>rigctld --vfo: VFO B uitlezen zonder dat de radio wisselt. Niet voor FT-817/857/897.</summary>
+    public bool   VfoMode   { get; set; }
+
+    /// <summary>Hamlib cache in ms (null = niet wijzigen, default 100 ms voor vloeiend draaien).</summary>
+    public int?   CacheMs   { get; set; } = 100;
+
+    /// <summary>Cache vanzelf verhogen als de radio het tempo niet bijhoudt.</summary>
+    public bool   AdaptiveCache { get; set; } = true;
+
+    /// <summary>Pad naar rigctld.exe (null = auto-detect: hamlib/ submap → env → PATH).</summary>
+    public string? RigctldPath { get; set; }
+
+    /// <summary>Zet de huidige instellingen om naar een RigConnectionSettings voor RigController.ConnectAsync.</summary>
+    public RigConnectionSettings ToConnection() => new()
+    {
+        Model       = _rigModel,
+        SerialPort  = string.IsNullOrWhiteSpace(_serPort) ? null : _serPort,
+        Baud        = _baudRate > 0 ? _baudRate : null,
+        TcpPort     = _port,
+        VfoMode     = VfoMode,
+        CacheMs     = CacheMs,
+        AdaptiveCache = AdaptiveCache,
+        RigctldPath = RigctldPath,
+    };
+
+    // ── Bekende Hamlib rig-modellen voor de settings-dropdown ──────────────────
     public static readonly IReadOnlyList<(int Model, string Name)> KnownRigs =
     [
         (1,    "Dummy / Test (geen radio)"),
@@ -34,7 +77,7 @@ public class RigSettings
         (1038, "Yaesu FT-5000"),
         (1039, "Yaesu FT-9000"),
         (1041, "Yaesu FTDX-1200"),
-        (1043, "Yaesu FTDX-3000"),
+        (1053, "Yaesu FTDX-3000"),   // correcte Hamlib model (was foutief 1043 = FT-897D)
         (1044, "Yaesu FTDX-5000"),
         (1051, "Yaesu FT-991"),
         (1057, "Yaesu FT-DX10"),
