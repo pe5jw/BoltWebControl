@@ -29,33 +29,6 @@
   .st{display:flex;align-items:center;gap:.35rem;font-size:.75rem;color:var(--muted)}
   .st+.st{margin-left:.7rem;padding-left:.7rem;border-left:1px solid var(--border)}
   .spacer{flex:1}
-  #settings-btn{background:none;border:1px solid var(--border);color:var(--muted);border-radius:5px;padding:.3rem .65rem;cursor:pointer;font-size:.8rem;transition:border-color .15s,color .15s}
-  #settings-btn:hover{border-color:var(--accent);color:var(--accent)}
-
-  /* ── Settings drawer ── */
-  #settings-drawer{
-    background:var(--surface);border-bottom:2px solid var(--accent);
-    padding:.85rem 1.2rem;display:none;flex-wrap:wrap;gap:.7rem;align-items:flex-end
-  }
-  #settings-drawer.open{display:flex}
-  .field{display:flex;flex-direction:column;gap:.28rem}
-  .field label{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
-  .field input,.field select{
-    background:var(--surface2);border:1px solid var(--border);border-radius:5px;
-    color:var(--text);padding:.38rem .55rem;font-size:.85rem;outline:none
-  }
-  .field input{min-width:120px}
-  .field select{min-width:200px}
-  .field input:focus,.field select:focus{border-color:var(--accent)}
-  .field select option{background:var(--surface2)}
-  .drawer-sep{width:1px;height:40px;background:var(--border);align-self:flex-end;margin:0 .2rem}
-  #save-btn{padding:.4rem .9rem;background:var(--accent);color:#000;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:.85rem}
-  #save-btn:hover{opacity:.85}
-  #start-btn{padding:.4rem .9rem;background:var(--ok);color:#000;font-weight:700;border:none;border-radius:5px;cursor:pointer;font-size:.85rem}
-  #start-btn.running{background:var(--danger)}
-  #start-btn:hover{opacity:.85}
-  #save-msg{font-size:.76rem;color:var(--ok);display:none;align-self:flex-end;padding-bottom:.4rem}
-  #rigctld-msg{font-size:.76rem;color:var(--warn);display:none;align-self:flex-end;padding-bottom:.4rem;max-width:300px}
 
   /* ── Main grid ── */
   main{
@@ -109,7 +82,6 @@
     main{grid-template-columns:1fr}
     .panel.span2,.panel{grid-column:1}
     #freq-display{font-size:2.4rem}
-    #settings-drawer{flex-direction:column}
   }
 </style>
 </head>
@@ -122,39 +94,7 @@
   <div class="spacer"></div>
   <div class="st"><div class="dot" id="hub-dot"></div><span id="hub-lbl">SignalR…</span></div>
   <div class="st"><div class="dot" id="rig-dot"></div><span id="rig-lbl">rigctld…</span></div>
-  <button id="settings-btn" onclick="toggleSettings()">⚙ Instellingen</button>
 </header>
-
-<!-- Settings drawer -->
-<div id="settings-drawer">
-  <div class="field">
-    <label>rigctld host</label>
-    <input id="s-host" type="text" placeholder="localhost" value="localhost" style="min-width:120px">
-  </div>
-  <div class="field">
-    <label>TCP poort</label>
-    <input id="s-port" type="number" min="1" max="65535" value="4532" style="min-width:70px;max-width:80px">
-  </div>
-  <div class="field">
-    <label>Rig model</label>
-    <select id="s-rig"><option value="Auto">— laden… —</option></select>
-  </div>
-  <div class="field">
-    <label>Seriële poort</label>
-    <select id="s-serport" style="min-width:140px"><option value="">— laden… —</option></select>
-  </div>
-  <div class="field">
-    <label>Baudrate</label>
-    <select id="s-baud" style="min-width:100px">
-      <option>9600</option>
-    </select>
-  </div>
-  <button id="save-btn" onclick="saveSettings()">Opslaan</button>
-  <div class="drawer-sep"></div>
-  <button id="start-btn" onclick="toggleRigctld()">▶ Start rigctld</button>
-  <span id="save-msg">✓ Opgeslagen</span>
-  <span id="rigctld-msg"></span>
-</div>
 
 <!-- Main -->
 <main>
@@ -180,313 +120,210 @@
       <button class="mode-btn" data-mode="CWR">CW-R</button>
       <button class="mode-btn" data-mode="RTTY">RTTY</button>
       <button class="mode-btn" data-mode="RTTYR">RTTY-R</button>
-      <button class="mode-btn" data-mode="PKTUSB">FT8/DATA</button>
-      <button class="mode-btn" data-mode="PKTLSB">PSK</button>
+      <button class="mode-btn" data-mode="PKTUSB">PKT-USB</button>
+      <button class="mode-btn" data-mode="PKTLSB">PKT-LSB</button>
+      <button class="mode-btn" data-mode="PKTFM">PKT-FM</button>
     </div>
   </div>
 
   <!-- S-meter -->
   <div class="panel">
-    <div class="panel-label">S-meter</div>
+    <div class="panel-label">Signaalmeter</div>
     <div id="smeter-track">
-      <div class="seg" data-s="1"></div><div class="seg" data-s="2"></div>
-      <div class="seg" data-s="3"></div><div class="seg" data-s="4"></div>
-      <div class="seg" data-s="5"></div><div class="seg" data-s="6"></div>
-      <div class="seg" data-s="7"></div><div class="seg" data-s="8"></div>
-      <div class="seg" data-s="9"></div>
+      <div class="seg" id="s1"></div><div class="seg" id="s2"></div><div class="seg" id="s3"></div>
+      <div class="seg" id="s4"></div><div class="seg" id="s5"></div><div class="seg" id="s6"></div>
+      <div class="seg" id="s7"></div><div class="seg" id="s8"></div><div class="seg" id="s9"></div>
     </div>
-    <div id="smeter-labels"><span>S1</span><span>S3</span><span>S5</span><span>S7</span><span>S9</span></div>
-    <div id="smeter-val">S0 · geen signaal</div>
+    <div id="smeter-labels">
+      <span>S1</span><span>S3</span><span>S5</span><span>S7</span><span>S9</span>
+      <span>+10</span><span>+20</span><span>+40</span><span>+60</span>
+    </div>
+    <div id="smeter-val">S0</div>
   </div>
 
   <!-- PTT -->
-  <div class="panel">
-    <div class="panel-label">Zenden</div>
-    <button id="ptt-btn">RX</button>
+  <div class="panel span2">
+    <div class="panel-label">PTT</div>
+    <button id="ptt-btn">PTT</button>
   </div>
 
   <!-- Footer -->
   <div id="foot">
-    <span>PE5JW</span>
-    <span id="ts">—</span>
-    <span class="r">BoltWebControl v0.1</span>
+    <span id="foot-freq">—</span>
+    <span id="foot-mode">—</span>
+    <span class="r" id="foot-clients">0 clients</span>
   </div>
 </main>
 
-<script src="/hubs/signalr.min.js"></script>
+<script src="/signalr/dist/browser/signalr.min.js"></script>
 <script>
-// ── Status helpers ────────────────────────────────────────────────────────
-const hubDot = document.getElementById('hub-dot');
-const hubLbl = document.getElementById('hub-lbl');
-const rigDot = document.getElementById('rig-dot');
-const rigLbl = document.getElementById('rig-lbl');
-let rigConnected = false;
+'use strict';
 
-function setHub(ok, txt) { hubDot.className='dot '+(ok?'ok':'err'); hubLbl.textContent=txt; }
-function setRig(ok, txt) {
-  rigConnected = ok;
-  rigDot.className = 'dot '+(ok?'ok':'err');
-  rigLbl.textContent = txt ?? (ok ? 'rigctld verbonden' : 'rigctld: offline');
-  const ptt = document.getElementById('ptt-btn');
-  if (!ptt.classList.contains('tx')) ptt.className = ok ? 'rdy' : '';
-}
+// ── State ────────────────────────────────────────────────────────────────────
+let currentHz   = 0;
+let currentMode = '';
+let pttActive   = false;
+let editingFreq = false;
 
-// ── SignalR ───────────────────────────────────────────────────────────────
-const conn = new signalR.HubConnectionBuilder()
-  .withUrl('/hubs/rig')
-  .withAutomaticReconnect([500,1000,2000,5000])
+// ── SignalR hub ───────────────────────────────────────────────────────────────
+const hub = new signalR.HubConnectionBuilder()
+  .withUrl('/righub')
+  .withAutomaticReconnect()
   .build();
 
-conn.on('RigUpdate',  s   => { setRig(true); updateUI(s); });
-conn.on('RigOffline', msg => setRig(false, 'rigctld: '+msg));
+hub.on('RigState', s => {
+  applyState(s);
+});
 
-conn.onreconnecting(() => setHub(false,'Herverbinden…'));
-conn.onreconnected(()  => setHub(true, 'Verbonden'));
-conn.onclose(()        => setHub(false,'Verbroken'));
+hub.onreconnecting(() => setHub(false, 'Herverbinden…'));
+hub.onreconnected(async () => {
+  setHub(true, 'Verbonden');
+  const s = await fetchStatus();
+  if (s) applyState(s);
+});
 
-(async () => {
-  try {
-    await conn.start();
+hub.start()
+  .then(async () => {
     setHub(true, 'Verbonden');
-    try {
-      const r = await fetch('/api/status');
-      if (r.ok) { updateUI(await r.json()); setRig(true); }
-      else       setRig(false, 'rigctld: niet bereikbaar');
-    } catch { setRig(false, 'rigctld: niet bereikbaar'); }
-    loadSettings();
-  } catch(e) { setHub(false, 'Fout: '+e.message); }
-})();
+    const s = await fetchStatus();
+    if (s) applyState(s);
+  })
+  .catch(() => setHub(false, 'Verbindingsfout'));
 
-// ── UI updaten ────────────────────────────────────────────────────────────
-function updateUI(s) {
-  setFreqDisplay(s.frequencyHz);
-  setMode(s.mode);
-  setSMeter(s.sMeter);
-  setPtt(s.ptt);
-  document.getElementById('ts').textContent =
-    'Bijgewerkt: ' + new Date().toLocaleTimeString('nl-NL');
-}
-
-function setFreqDisplay(hz) {
-  document.getElementById('f-mhz').textContent = String(Math.floor(hz/1e6)).padStart(2,'0');
-  document.getElementById('f-khz').textContent = String(Math.floor((hz%1e6)/1e3)).padStart(3,'0');
-  document.getElementById('f-hz').textContent  = String(hz%1e3).padStart(3,'0');
-}
-
-function setMode(mode) {
-  const m = (mode||'').trim().toUpperCase();
-  document.querySelectorAll('.mode-btn').forEach(b =>
-    b.classList.toggle('active', b.dataset.mode === m));
-}
-
-function setSMeter(s) {
-  const v = Math.max(0, Math.min(9, s|0));
-  document.querySelectorAll('.seg').forEach(seg => {
-    const n = +seg.dataset.s;
-    seg.className = 'seg' + (n <= v ? ` l${n}` : '');
-  });
-  document.getElementById('smeter-val').textContent =
-    v===0 ? 'S0 · geen signaal' : v===9 ? 'S9 · sterk signaal' : `S${v}`;
-}
-
-function setPtt(on) {
-  const btn = document.getElementById('ptt-btn');
-  if (on) { btn.textContent='TX — ZENDEN'; btn.className='tx'; }
-  else     { btn.textContent='RX'; btn.className = rigConnected?'rdy':''; }
-}
-
-// ── Frequentie invoer ─────────────────────────────────────────────────────
-const freqDisp  = document.getElementById('freq-display');
-const freqInput = document.getElementById('freq-input');
-const freqHint  = document.getElementById('freq-hint');
-
-freqDisp.addEventListener('click', () => {
-  freqDisp.style.display='none'; freqInput.style.display='block'; freqHint.style.display='block';
-  freqInput.focus();
-});
-freqInput.addEventListener('keydown', async e => {
-  if (e.key==='Enter') { const hz=parseInt(freqInput.value); if(hz>=1000) await hub('SetFreq',hz); hideFreq(); }
-  else if (e.key==='Escape') hideFreq();
-});
-freqInput.addEventListener('blur', hideFreq);
-function hideFreq(){ freqInput.style.display='none'; freqHint.style.display='none'; freqDisp.style.display=''; }
-
-// ── Mode ──────────────────────────────────────────────────────────────────
-document.querySelectorAll('.mode-btn').forEach(b =>
-  b.addEventListener('click', () => hub('SetMode', b.dataset.mode)));
-
-// ── PTT ───────────────────────────────────────────────────────────────────
-let pttState = false;
-document.getElementById('ptt-btn').addEventListener('click', async () => {
-  pttState = !pttState;
-  try { await hub('SetPtt', pttState); } catch { pttState=!pttState; }
-});
-
-async function hub(method, ...args) {
-  try { await conn.invoke(method, ...args); } catch(e) { console.warn(method, e.message); }
-}
-
-// ── Settings ─────────────────────────────────────────────────────────────
-let rigctldRunning = false;
-
-function toggleSettings() {
-  document.getElementById('settings-drawer').classList.toggle('open');
-}
-
-async function loadSettings() {
+// ── Status ophalen ────────────────────────────────────────────────────────────
+async function fetchStatus() {
   try {
-    const r = await fetch('/api/settings');
-    if (!r.ok) return;
-    const s = await r.json();
-
-    document.getElementById('s-host').value    = s.host;
-    document.getElementById('s-port').value    = s.port;
-    // Seriële poort dropdown
-    const portSel = document.getElementById('s-serport');
-    portSel.innerHTML = '';
-    const ports = s.knownPorts || [];
-    if (ports.length === 0) {
-      portSel.innerHTML = '<option value="">— geen poorten gevonden —</option>';
-    } else {
-      ports.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p; opt.textContent = p;
-        if (p === (s.serialPort ?? '').toUpperCase()) opt.selected = true;
-        portSel.appendChild(opt);
-      });
-    }
-    // Handmatige invoer als huidig poort niet in lijst staat
-    const cur = (s.serialPort ?? '').toUpperCase();
-    if (cur && !ports.map(p => p.toUpperCase()).includes(cur)) {
-      const opt = document.createElement('option');
-      opt.value = cur; opt.textContent = cur + ' (niet gevonden)'; opt.selected = true;
-      portSel.insertBefore(opt, portSel.firstChild);
-    }
-
-    // Rig dropdown
-    const sel = document.getElementById('s-rig');
-    sel.innerHTML = '<option value="Auto">Auto (rigctld bepaalt)</option>';
-    (s.knownRigs || []).forEach(r => {
-      const opt = document.createElement('option');
-      opt.value = r.model;
-      opt.textContent = `${r.model} — ${r.name}`;
-      if (String(r.model) === String(s.rig) || r.name === s.rig) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    if (s.rig === 'Auto') sel.value = 'Auto';
-
-    // Baudrate dropdown
-    const bsel = document.getElementById('s-baud');
-    bsel.innerHTML = '';
-    (s.knownBaudRates || [9600]).forEach(b => {
-      const opt = document.createElement('option');
-      opt.value = b; opt.textContent = b;
-      if (b === s.baudRate) opt.selected = true;
-      bsel.appendChild(opt);
-    });
-
-    rigctldRunning = s.rigctldRunning ?? false;
-    updateStartBtn();
-  } catch(e) { console.warn('loadSettings:', e); }
-}
-
-function updateStartBtn() {
-  const btn = document.getElementById('start-btn');
-  if (rigctldRunning) {
-    btn.textContent = '■ Stop rigctld';
-    btn.classList.add('running');
-  } else {
-    btn.textContent = '▶ Start rigctld';
-    btn.classList.remove('running');
-  }
-}
-
-// Haal echte running-state op van server en update knop
-async function syncRigctldState() {
-  try {
-    const r = await fetch('/api/rigctld/status');
+    const r = await fetch('/api/status');
     if (r.ok) {
       const j = await r.json();
-      rigctldRunning = j.running ?? false;
-      updateStartBtn();
+      setRig(j.rigctldRunning, j.rigctldRunning ? 'rigctld actief' : 'rigctld gestopt');
+      return j;
     }
   } catch { /* negeren */ }
+  return null;
 }
 
-async function saveSettings() {
-  const host       = document.getElementById('s-host').value.trim();
-  const port       = parseInt(document.getElementById('s-port').value) || 4532;
-  const rig        = document.getElementById('s-rig').value;
-  const serialPort = document.getElementById('s-serport').value.trim();
-  const baudRate   = parseInt(document.getElementById('s-baud').value) || 9600;
-
-  try {
-    const r = await fetch('/api/settings', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ host, port, rig, serialPort, baudRate })
-    });
-    if (r.ok) {
-      const msg = document.getElementById('save-msg');
-      msg.style.display = 'inline';
-      setTimeout(() => msg.style.display='none', 2500);
-      setRig(false, 'rigctld: herverbinden…');
-    }
-  } catch(e) { console.error('saveSettings:', e); }
+// ── UI: hub-status ────────────────────────────────────────────────────────────
+function setHub(ok, lbl) {
+  document.getElementById('hub-dot').className = 'dot ' + (ok ? 'ok' : 'err');
+  document.getElementById('hub-lbl').textContent = lbl;
 }
 
-async function toggleRigctld() {
-  const rigMsg = document.getElementById('rigctld-msg');
-  rigMsg.style.display = 'inline';
-  rigMsg.style.color = 'var(--warn)';
+function setRig(ok, lbl) {
+  document.getElementById('rig-dot').className = 'dot ' + (ok ? 'ok' : (lbl.includes('…') ? 'warn' : 'err'));
+  document.getElementById('rig-lbl').textContent = lbl;
+  document.getElementById('ptt-btn').className = ok ? 'rdy' : '';
+}
 
-  async function safeJson(r) {
-    try { return await r.json(); } catch { return null; }
+// ── Rig-state verwerken ───────────────────────────────────────────────────────
+function applyState(s) {
+  if (s.frequencyHz !== undefined && s.frequencyHz > 0) {
+    currentHz = s.frequencyHz;
+    renderFreq(currentHz);
+    document.getElementById('foot-freq').textContent = fmtMHz(currentHz);
   }
-
-  // Haal eerst echte state op om out-of-sync te voorkomen
-  await syncRigctldState();
-
-  if (rigctldRunning) {
-    rigMsg.textContent = 'rigctld stoppen…';
-    try {
-      const r = await fetch('/api/rigctld/stop', { method: 'POST' });
-      const j = await safeJson(r);
-      rigMsg.style.color = 'var(--ok)';
-      rigMsg.textContent = j?.msg ?? 'rigctld gestopt';
-      setRig(false, 'rigctld gestopt');
-    } catch(e) {
-      rigMsg.style.color = 'var(--danger)';
-      rigMsg.textContent = 'Fout: ' + e.message;
-    }
-  } else {
-    rigMsg.textContent = 'rigctld starten…';
-    try {
-      const r = await fetch('/api/rigctld/start', { method: 'POST' });
-      const j = await safeJson(r);
-      if (r.ok && j?.ok) {
-        rigMsg.style.color = 'var(--ok)';
-        rigMsg.textContent = j?.msg ?? 'rigctld gestart';
-        // Na 1,5s checken of rigctld bereikbaar is (even wachten zodat hij opstart)
-        setTimeout(async () => {
-          try {
-            const r2 = await fetch('/api/status');
-            if (r2.ok) setRig(true);
-          } catch { }
-        }, 1500);
-      } else {
-        rigMsg.style.color = 'var(--danger)';
-        rigMsg.textContent = j?.msg ?? j?.detail ?? `Fout (HTTP ${r.status})`;
-      }
-    } catch(e) {
-      rigMsg.style.color = 'var(--danger)';
-      rigMsg.textContent = 'Fout: ' + e.message;
-    }
+  if (s.mode) {
+    currentMode = s.mode;
+    setMode(s.mode);
+    document.getElementById('foot-mode').textContent = s.mode;
   }
+  if (s.signalStrength !== undefined) renderSmeter(s.signalStrength);
+  if (s.ptt !== undefined) {
+    pttActive = s.ptt;
+    document.getElementById('ptt-btn').className = s.ptt ? 'tx' : (document.getElementById('rig-dot').classList.contains('ok') ? 'rdy' : '');
+  }
+  if (s.rigctldRunning !== undefined)
+    setRig(s.rigctldRunning, s.rigctldRunning ? 'rigctld actief' : 'rigctld gestopt');
+  if (s.clientCount !== undefined)
+    document.getElementById('foot-clients').textContent = s.clientCount + ' client' + (s.clientCount === 1 ? '' : 's');
+}
 
-  // Altijd de echte state ophalen na actie
-  await syncRigctldState();
-  setTimeout(() => { rigMsg.style.display='none'; }, 6000);
+// ── Frequentie-display ────────────────────────────────────────────────────────
+function renderFreq(hz) {
+  if (!hz || editingFreq) return;
+  const s   = String(Math.round(hz)).padStart(9, '0');
+  document.getElementById('f-mhz').textContent = parseInt(s.slice(0, -6), 10);
+  document.getElementById('f-khz').textContent = s.slice(-6, -3);
+  document.getElementById('f-hz').textContent  = s.slice(-3);
+}
+
+function fmtMHz(hz) {
+  return (hz / 1e6).toFixed(6) + ' MHz';
+}
+
+// Freq klikken om direct in te voeren
+document.getElementById('freq-display').addEventListener('click', () => {
+  if (editingFreq) return;
+  editingFreq = true;
+  const inp = document.getElementById('freq-input');
+  const hnt = document.getElementById('freq-hint');
+  document.getElementById('freq-display').style.display = 'none';
+  inp.style.display = 'block';
+  hnt.style.display = 'block';
+  inp.value = currentHz || '';
+  inp.focus(); inp.select();
+});
+
+document.getElementById('freq-input').addEventListener('keydown', async e => {
+  if (e.key === 'Enter') {
+    const hz = parseInt(e.target.value);
+    if (hz > 0) await setFreq(hz);
+    endFreqEdit();
+  } else if (e.key === 'Escape') {
+    endFreqEdit();
+  }
+});
+
+function endFreqEdit() {
+  editingFreq = false;
+  document.getElementById('freq-display').style.display = '';
+  document.getElementById('freq-input').style.display   = 'none';
+  document.getElementById('freq-hint').style.display    = 'none';
+  renderFreq(currentHz);
+}
+
+async function setFreq(hz) {
+  try { await fetch('/api/freq', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ hz }) }); }
+  catch { /* negeren */ }
+}
+
+// ── Mode ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const mode = btn.dataset.mode;
+    try { await fetch('/api/mode', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ mode }) }); }
+    catch { /* negeren */ }
+  });
+});
+
+function setMode(mode) {
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+}
+
+// ── S-meter ───────────────────────────────────────────────────────────────────
+function renderSmeter(dBm) {
+  // S-einheid benadering: S9 ≈ −73 dBm, elke S-stap ≈ 6 dB
+  const s = Math.min(9, Math.max(0, Math.round((dBm + 127) / 6)));
+  for (let i = 1; i <= 9; i++) {
+    const el = document.getElementById('s' + i);
+    el.className = 'seg' + (i <= s ? ' l' + i : '');
+  }
+  document.getElementById('smeter-val').textContent =
+    s === 0 ? 'S0' : s <= 9 ? 'S' + s : 'S9+' + ((s - 9) * 10) + 'dB';
+}
+
+// ── PTT ───────────────────────────────────────────────────────────────────────
+document.getElementById('ptt-btn').addEventListener('mousedown', () => setPtt(true));
+document.getElementById('ptt-btn').addEventListener('mouseup',   () => setPtt(false));
+document.getElementById('ptt-btn').addEventListener('mouseleave',() => { if (pttActive) setPtt(false); });
+document.getElementById('ptt-btn').addEventListener('touchstart', e => { e.preventDefault(); setPtt(true); });
+document.getElementById('ptt-btn').addEventListener('touchend',   e => { e.preventDefault(); setPtt(false); });
+
+async function setPtt(on) {
+  try { await fetch('/api/ptt', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ on }) }); }
+  catch { /* negeren */ }
 }
 </script>
 </body>
