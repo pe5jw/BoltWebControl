@@ -7,18 +7,38 @@ namespace BoltWebControl.Services;
 /// <summary>
 /// Achtergrondservice: pollt rigctld elke 500 ms en pusht naar SignalR clients.
 /// Stuurt RigUpdate bij succes, RigOffline bij verbindingsfout.
+/// PollNow() triggert een directe poll buiten de timer om (na SetFreq/SetMode/SetPtt).
 /// </summary>
 public class RigPollerService : BackgroundService
 {
-    private readonly RigctldClient            _rig;
-    private readonly IHubContext<RigHub>      _hub;
+    private readonly RigctldClient             _rig;
+    private readonly IHubContext<RigHub>       _hub;
     private readonly ILogger<RigPollerService> _log;
     private readonly TimeSpan _interval = TimeSpan.FromMilliseconds(500);
-    private bool _lastOk = true;   // voor rate-limiting van RigOffline berichten
+    private bool _lastOk = true;
+
+    // Triggered door PollNow() — reset de wachttimer zodat de volgende poll direct volgt
+    private readonly SemaphoreSlim _pollTrigger = new(0, 1);
+
+    /// <summary>
+    /// Event voor de WinForms statusbalk — wordt aangeroepen na elke succesvolle poll.
+    /// </summary>
+    public event Action<RigState>? RigStateUpdated;
 
     public RigPollerService(RigctldClient rig, IHubContext<RigHub> hub, ILogger<RigPollerService> log)
     {
         _rig = rig; _hub = hub; _log = log;
+    }
+
+    /// <summary>
+    /// Vraag een directe poll aan (vanuit RigHub na een CAT-commando).
+    /// Geen effect als er al een poll gepland staat.
+    /// </summary>
+    public void PollNow()
+    {
+        // TryRelease: als de semaphore al op 1 staat (nog niet geconsumeerd) doen we niets
+        if (_pollTrigger.CurrentCount == 0)
+            _pollTrigger.Release();
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -36,6 +56,9 @@ public class RigPollerService : BackgroundService
                     _lastOk = true;
                 }
                 await _hub.Clients.All.SendAsync("RigUpdate", state, cancellationToken: ct);
+
+                // Stuur ook naar de lokale WinForms UI (als die bestaat)
+                RigStateUpdated?.Invoke(state);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -45,15 +68,21 @@ public class RigPollerService : BackgroundService
                     _log.LogWarning("rigctld niet bereikbaar: {msg}", ex.Message);
                     _lastOk = false;
                 }
-                // Stuur RigOffline naar clients (alleen als status verandert → eerste keer)
                 try
                 {
                     await _hub.Clients.All.SendAsync("RigOffline", "niet bereikbaar", cancellationToken: ct);
                 }
-                catch { /* hub zelf ook weg */ }
+                catch { }
             }
 
-            await Task.Delay(_interval, ct);
+            // Wacht op timer OF op PollNow() trigger — wat het eerste komt
+            try
+            {
+                await _pollTrigger.WaitAsync(_interval, ct);
+                // Trigger ontvangen: kleine pauze zodat rigctld het commando kan verwerken
+                await Task.Delay(80, ct);
+            }
+            catch (OperationCanceledException) { break; }
         }
     }
 }

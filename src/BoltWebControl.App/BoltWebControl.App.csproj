@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BoltWebControl.App</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>BoltWebControl.App</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Gedeelde core-bibliotheek -->
+    <ProjectReference Include="..\BoltCat.Core\BoltCat.Core.csproj" />
+    <!-- Web-host: alle services + hubs + wwwroot -->
+    <ProjectReference Include="..\BoltWebControl\BoltWebControl.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR" Version="*" />
+    <PackageReference Include="System.IO.Ports" Version="*" />
+    <!-- ASP.NET Core hosting in een WinForms proces -->
+    <PackageReference Include="Microsoft.AspNetCore" Version="*" />
+  </ItemGroup>
+
+  <!-- Kopieer wwwroot en hamlib mee zodat de App ze kan vinden -->
+  <Target Name="CopyWebAssets" AfterTargets="Build">
+    <ItemGroup>
+      <HamlibFiles Include="$(MSBuildProjectDirectory)\..\BoltWebControl\bin\hamlib\**\*" />
+      <WwwrootFiles Include="$(MSBuildProjectDirectory)\..\BoltWebControl\wwwroot\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HamlibFiles)"
+          DestinationFiles="@(HamlibFiles->'$(OutDir)hamlib\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(HamlibFiles)' != ''" />
+    <Copy SourceFiles="@(WwwrootFiles)"
+          DestinationFiles="@(WwwrootFiles->'$(OutDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(WwwrootFiles)' != ''" />
+  </Target>
+</Project>

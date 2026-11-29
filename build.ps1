@@ -1,6 +1,8 @@
 # BoltWebControl build script
 # Gebruik: .\build.ps1               → alles bouwen
-#          .\build.ps1 -Run web      → BoltWebControl starten
+#          .\build.ps1 -Run web      → BoltWebControl (console) starten
+#          .\build.ps1 -Run app      → BoltWebControl.App (statusvenster) starten
+#          .\build.ps1 -Run tray     → BoltWebControl.App --tray (alleen tray) starten
 #          .\build.ps1 -Run audio    → BoltAudioBridge starten
 
 param([string]$Run = "")
@@ -8,6 +10,7 @@ param([string]$Run = "")
 $ErrorActionPreference = "Stop"
 $slnRoot   = $PSScriptRoot
 $webProj   = "src\BoltWebControl\BoltWebControl.csproj"
+$appProj   = "src\BoltWebControl.App\BoltWebControl.App.csproj"
 $audioProj = "src\BoltAudioBridge\BoltAudioBridge.csproj"
 
 function Build($proj, $label) {
@@ -21,13 +24,18 @@ function Build($proj, $label) {
 }
 
 Build $webProj   "BoltWebControl"
+Build $appProj   "BoltWebControl.App"
 Build $audioProj "BoltAudioBridge"
 
 Write-Host "`nAlle builds geslaagd ✓" -ForegroundColor Green
 
 switch ($Run.ToLower()) {
-    "web"   { Write-Host "=== BoltWebControl starten op http://localhost:5090 ===" -ForegroundColor Cyan
+    "web"   { Write-Host "=== BoltWebControl (console) starten ===" -ForegroundColor Cyan
               dotnet run --project $webProj --no-build }
-    "audio" { Write-Host "=== BoltAudioBridge starten op http://localhost:5080 ===" -ForegroundColor Cyan
+    "app"   { Write-Host "=== BoltWebControl.App (statusvenster) starten ===" -ForegroundColor Cyan
+              dotnet run --project $appProj --no-build }
+    "tray"  { Write-Host "=== BoltWebControl.App (alleen tray) starten ===" -ForegroundColor Cyan
+              dotnet run --project $appProj --no-build -- --tray }
+    "audio" { Write-Host "=== BoltAudioBridge starten ===" -ForegroundColor Cyan
               dotnet run --project $audioProj --no-build }
 }

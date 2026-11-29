@@ -401,6 +401,18 @@ function updateStartBtn() {
   }
 }
 
+// Haal echte running-state op van server en update knop
+async function syncRigctldState() {
+  try {
+    const r = await fetch('/api/rigctld/status');
+    if (r.ok) {
+      const j = await r.json();
+      rigctldRunning = j.running ?? false;
+      updateStartBtn();
+    }
+  } catch { /* negeren */ }
+}
+
 async function saveSettings() {
   const host       = document.getElementById('s-host').value.trim();
   const port       = parseInt(document.getElementById('s-port').value) || 4532;
@@ -428,18 +440,18 @@ async function toggleRigctld() {
   rigMsg.style.display = 'inline';
   rigMsg.style.color = 'var(--warn)';
 
-  // Lees JSON veilig — geeft null terug als body leeg of geen JSON is
   async function safeJson(r) {
     try { return await r.json(); } catch { return null; }
   }
+
+  // Haal eerst echte state op om out-of-sync te voorkomen
+  await syncRigctldState();
 
   if (rigctldRunning) {
     rigMsg.textContent = 'rigctld stoppen…';
     try {
       const r = await fetch('/api/rigctld/stop', { method: 'POST' });
       const j = await safeJson(r);
-      rigctldRunning = false;
-      updateStartBtn();
       rigMsg.style.color = 'var(--ok)';
       rigMsg.textContent = j?.msg ?? 'rigctld gestopt';
       setRig(false, 'rigctld gestopt');
@@ -453,23 +465,27 @@ async function toggleRigctld() {
       const r = await fetch('/api/rigctld/start', { method: 'POST' });
       const j = await safeJson(r);
       if (r.ok && j?.ok) {
-        rigctldRunning = true;
-        updateStartBtn();
         rigMsg.style.color = 'var(--ok)';
         rigMsg.textContent = j?.msg ?? 'rigctld gestart';
-        // Na 1,2s controleren of rigctld bereikbaar is
-        setTimeout(() => { fetch('/api/status').then(r2 => { if(r2.ok) setRig(true); }); }, 1200);
+        // Na 1,5s checken of rigctld bereikbaar is (even wachten zodat hij opstart)
+        setTimeout(async () => {
+          try {
+            const r2 = await fetch('/api/status');
+            if (r2.ok) setRig(true);
+          } catch { }
+        }, 1500);
       } else {
         rigMsg.style.color = 'var(--danger)';
         rigMsg.textContent = j?.msg ?? j?.detail ?? `Fout (HTTP ${r.status})`;
-        rigctldRunning = false;
-        updateStartBtn();
       }
     } catch(e) {
       rigMsg.style.color = 'var(--danger)';
       rigMsg.textContent = 'Fout: ' + e.message;
     }
   }
+
+  // Altijd de echte state ophalen na actie
+  await syncRigctldState();
   setTimeout(() => { rigMsg.style.display='none'; }, 6000);
 }
 </script>
