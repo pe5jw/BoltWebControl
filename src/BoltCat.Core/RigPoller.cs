@@ -22,6 +22,7 @@ public sealed class RigPoller : IAsyncDisposable
     private bool _splitFailing;
     private bool _radioFailing;
     private int? _effectiveCacheMs;
+    private bool _cacheApplied;
     private readonly Queue<long> _recentTimeouts = new();
     private long _cycle;
 
@@ -121,6 +122,7 @@ public sealed class RigPoller : IAsyncDisposable
                     _strengthFailing = false;
                     _splitFailing = false;
                     _radioFailing = false;
+                    _cacheApplied = false;
                     _cycle = 0;
                     await ApplyCacheTimeoutAsync(ct).ConfigureAwait(false);
                 }
@@ -194,7 +196,7 @@ public sealed class RigPoller : IAsyncDisposable
 
     private async Task ApplyCacheTimeoutAsync(CancellationToken ct)
     {
-        if (CacheTimeout is not { } t) return;
+        if (_cacheApplied || CacheTimeout is not { } t) return;
         // Na een automatische verhoging die waarde aanhouden, ook na opnieuw verbinden
         var ms = _effectiveCacheMs ?? (int)t.TotalMilliseconds;
         try
@@ -206,12 +208,14 @@ public sealed class RigPoller : IAsyncDisposable
                 Notice?.Invoke($"Hamlib cache {before} ms -> {ms} ms");
             }
             _effectiveCacheMs = ms;
+            _cacheApplied = true;
         }
         catch (Exception ex)
         {
             // Hamlib < 4.x kent get_cache/set_cache niet — stil negeren
             Notice?.Invoke($"Hamlib cache niet ondersteund, overgeslagen ({ex.Message})");
             _effectiveCacheMs = null;
+            _cacheApplied = true; // niet opnieuw proberen
         }
     }
 
