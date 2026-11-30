@@ -16,7 +16,12 @@ public sealed class AudioSettings
     public string InputId  { get; private set; } = "";
     public string OutputId { get; private set; } = "";
 
-    public sealed record Stored(string? InputId, string? OutputId);
+    /// <summary>Framegrootte in ms: 5, 10 of 20 (Opus kent geen 15 ms). Kleiner = minder vertraging, meer pakketten.</summary>
+    public int FrameMs { get; private set; } = 10;
+
+    public static int NormalizeFrameMs(int? ms) => (ms == 5 || ms == 10 || ms == 20) ? ms!.Value : 10;
+
+    public sealed record Stored(string? InputId, string? OutputId, int? FrameMs = null);
 
     public AudioSettings(ILogger<AudioSettings> log)
     {
@@ -27,12 +32,13 @@ public sealed class AudioSettings
         Load();
     }
 
-    public void Update(string? inputId, string? outputId)
+    public void Update(string? inputId, string? outputId, int? frameMs)
     {
         lock (_lock)
         {
             InputId  = inputId?.Trim() ?? "";
             OutputId = outputId?.Trim() ?? "";
+            FrameMs  = NormalizeFrameMs(frameMs);
             Save();
         }
     }
@@ -45,6 +51,7 @@ public sealed class AudioSettings
             var s = JsonSerializer.Deserialize<Stored>(File.ReadAllText(_path));
             InputId  = s?.InputId ?? "";
             OutputId = s?.OutputId ?? "";
+            FrameMs  = NormalizeFrameMs(s?.FrameMs);
         }
         catch (Exception ex)
         {
@@ -57,7 +64,7 @@ public sealed class AudioSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored(InputId, OutputId)));
+            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored(InputId, OutputId, FrameMs)));
         }
         catch (Exception ex)
         {

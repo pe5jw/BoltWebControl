@@ -5,7 +5,7 @@ namespace BoltWebControl.Audio;
 
 /// <summary>
 /// Eén miniaudio duplex-apparaat: 16 kHz mono 16-bit.
-///  • capture (radio-uitgang → server): <see cref="OnCaptureFrame"/> per periode van 20 ms
+///  • capture (radio-uitgang → server): <see cref="OnCaptureFrame"/> per periode (5/10/20 ms)
 ///  • playback (server → radio-ingang): <see cref="WriteTx"/> vult een begrensde buffer
 /// miniaudio resamplet zelf naar 16 kHz (met filter), dus geen eigen decimatie nodig.
 /// De callback loopt op een realtime thread: geen locks, geen exceptions naar buiten.
@@ -14,20 +14,29 @@ public sealed unsafe class MiniAudioDevice : IDisposable
 {
     public const int SampleRate      = 16000;
     public const int Channels        = 1;
-    public const int FramesPerPeriod = 320;                 // 20 ms
-    private const int MaxTxBuffered  = SampleRate * 15 / 100;   // max 150 ms vertraging richting radio
-    private const int TxPrimeSamples = SampleRate / 25;         // 40 ms opbouw voordat het afspelen start
+    private const int ExtraTxBuffered = SampleRate / 10;     // 100 ms boven de opbouw: daarna oudste audio laten vallen
 
     /// <summary>PCM van de radio (RX), aangeroepen op de audio thread.</summary>
     public event Action<short[]>? OnCaptureFrame;
 
-    private readonly PcmRingBuffer _txRing = new(SampleRate, TxPrimeSamples);
+    private readonly int _framesPerPeriod;
+    private readonly int _maxTxBuffered;
+    private readonly PcmRingBuffer _txRing;
     private MaDevice _device;
     private GCHandle _selfHandle;
     private bool _started;
     private bool _disposed;
 
-    public void WriteTx(ReadOnlySpan<short> pcm) => _txRing.Write(pcm, MaxTxBuffered);
+    /// <param name="framesPerPeriod">Samples per periode: 80 / 160 / 320 (5 / 10 / 20 ms)</param>
+    public MiniAudioDevice(int framesPerPeriod)
+    {
+        _framesPerPeriod = framesPerPeriod;
+        int prime = Math.Max(framesPerPeriod * 2, SampleRate / 100);   // 2 frames, minimaal 10 ms opbouw
+        _maxTxBuffered = prime + ExtraTxBuffered;
+        _txRing = new PcmRingBuffer(SampleRate, prime);
+    }
+
+    public void WriteTx(ReadOnlySpan<short> pcm) => _txRing.Write(pcm, _maxTxBuffered);
     public void ClearTx() => _txRing.Clear();
 
     /// <param name="capture">Ingang (null = systeemstandaard)</param>
@@ -42,8 +51,8 @@ public sealed unsafe class MiniAudioDevice : IDisposable
         cfg.Playback.Format    = MaFormat.S16;
         cfg.Playback.Channels  = Channels;
         cfg.SampleRate         = SampleRate;
-        cfg.PeriodSizeInFrames = FramesPerPeriod;
-        cfg.Periods            = 2;   // 2 x 20 ms: kleine apparaatbuffer (bij haperen: 3)
+        cfg.PeriodSizeInFrames = (uint)_framesPerPeriod;
+        cfg.Periods            = _framesPerPeriod < 160 ? 3u : 2u;   // kleine apparaatbuffer; bij haperen groter kiezen
         cfg.DataCallback = (void*)(delegate* unmanaged<MaDevice*, void*, void*, uint, void>)&DataCallback;
         cfg.PUserData = (void*)GCHandle.ToIntPtr(_selfHandle);
 

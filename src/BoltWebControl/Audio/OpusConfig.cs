@@ -3,10 +3,10 @@ using Concentus.Enums;
 
 namespace BoltWebControl.Audio;
 
-/// <summary>Opus-instellingen: 16 kHz mono spraak, 20 ms frames (320 samples), 24 kbps.</summary>
+/// <summary>Opus-instellingen: 16 kHz mono spraak, 24 kbps. Framegrootte (5/10/20 ms) komt uit AudioSettings.</summary>
 public static class OpusConfig
 {
-    public const int FrameSamples = 320;   // 20 ms @ 16 kHz
+    public static int FrameSamples(int frameMs) => MiniAudioDevice.SampleRate * frameMs / 1000;   // 5/10/20 ms → 80/160/320
     public const int Bitrate = 24000;
     public const int MaxPacketBytes = 1275;
 

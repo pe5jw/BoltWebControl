@@ -65,7 +65,7 @@ public sealed class AudioEngine : IDisposable
     private Channel<short[]>? _captureQueue;
     private CancellationTokenSource? _encodeCts;
     private Task? _encodeTask;
-    private readonly short[] _acc = new short[OpusConfig.FrameSamples];   // alleen audio thread
+    private short[] _acc = new short[OpusConfig.FrameSamples(20)];   // alleen audio thread; grootte volgt FrameMs
     private int _accCount;
 
     public AudioEngine(AudioDeviceService devices, AudioSettings settings, ILogger<AudioEngine> log)
@@ -76,6 +76,10 @@ public sealed class AudioEngine : IDisposable
     }
 
     public int ClientCount => _snapshot.Length;
+
+    /// <summary>Framegrootte van de actieve sessie (ms), zoals gemeld aan de browsers.</summary>
+    public int FrameMs => _frameMs;
+    private volatile int _frameMs = 10;
 
     /// <summary>Browser meldt zich aan. Gooit een exception met een leesbare tekst als het apparaat niet opent.</summary>
     public AudioClient Join(AudioCodec codec)
@@ -185,6 +189,8 @@ public sealed class AudioEngine : IDisposable
         var capture  = Resolve(capture: true,  _settings.InputId,  "Audio-ingang");
         var playback = Resolve(capture: false, _settings.OutputId, "Audio-uitgang");
 
+        int frameMs = AudioSettings.NormalizeFrameMs(_settings.FrameMs);
+        int frameSamples = OpusConfig.FrameSamples(frameMs);
         var encoder = OpusConfig.CreateEncoder();
         var queue = Channel.CreateBounded<short[]>(new BoundedChannelOptions(10)
         {
@@ -193,8 +199,9 @@ public sealed class AudioEngine : IDisposable
             SingleWriter = true,
         });
 
-        var dev = new MiniAudioDevice();
+        var dev = new MiniAudioDevice(frameSamples);
         dev.OnCaptureFrame += OnCapture;
+        _acc = new short[frameSamples];
         _accCount = 0;
         _captureQueue = queue;
         try
@@ -212,11 +219,12 @@ public sealed class AudioEngine : IDisposable
         var cts = new CancellationTokenSource();
         _encodeCts = cts;
         _encodeTask = Task.Run(() => EncodeLoopAsync(queue.Reader, encoder, cts.Token));
+        _frameMs = frameMs;
         _dev = dev;
 
-        _log.LogInformation("Audio gestart (ingang: {i}, uitgang: {o})",
+        _log.LogInformation("Audio gestart (ingang: {i}, uitgang: {o}, frame {f} ms)",
             string.IsNullOrEmpty(_settings.InputId) ? "standaard" : _settings.InputId,
-            string.IsNullOrEmpty(_settings.OutputId) ? "standaard" : _settings.OutputId);
+            string.IsNullOrEmpty(_settings.OutputId) ? "standaard" : _settings.OutputId, frameMs);
     }
 
     private void StopDevice()

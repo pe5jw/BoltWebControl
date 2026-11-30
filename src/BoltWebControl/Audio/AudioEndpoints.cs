@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace BoltWebControl.Audio;
 
-public record AudioSettingsRequest(string? InputId, string? OutputId);
+public record AudioSettingsRequest(string? InputId, string? OutputId, int? FrameMs);
 
 /// <summary>
 /// REST + websocket voor audio. Alles op dezelfde poort als de rest van de app, dus het
@@ -18,11 +18,11 @@ public static class AudioEndpoints
     {
         app.MapGet("/api/audio/devices", (AudioDeviceService svc) => Results.Ok(svc.GetDevices()));
 
-        app.MapGet("/api/audio/settings", (AudioSettings s) => Results.Ok(new { s.InputId, s.OutputId }));
+        app.MapGet("/api/audio/settings", (AudioSettings s) => Results.Ok(new { s.InputId, s.OutputId, s.FrameMs }));
 
         app.MapPost("/api/audio/settings", (AudioSettingsRequest req, AudioSettings s, AudioEngine engine) =>
         {
-            s.Update(req.InputId, req.OutputId);
+            s.Update(req.InputId, req.OutputId, req.FrameMs);
             var error = engine.Restart();
             return error is null
                 ? Results.Ok(new { ok = true })
@@ -65,6 +65,7 @@ public static class AudioEndpoints
                     type = "hello",
                     codec = codec == AudioCodec.Opus ? "opus" : "ulaw",
                     rate = MiniAudioDevice.SampleRate,
+                    frameMs = engine.FrameMs,
                 });
                 await SendTextAsync(ws, hello, cts.Token);
                 var sender = SendLoopAsync(ws, client, cts.Token);

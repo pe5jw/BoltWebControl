@@ -169,6 +169,14 @@ main{flex:1;display:flex;flex-direction:column;gap:1px;background:var(--border);
         <label>Audio uitgang (server → radio)</label>
         <select id="a-out"></select>
       </div>
+      <div class="sf">
+        <label>Audio framegrootte (kleiner = minder vertraging)</label>
+        <select id="a-frame">
+          <option value="5">5 ms (laagste vertraging)</option>
+          <option value="10">10 ms</option>
+          <option value="20">20 ms (meest robuust)</option>
+        </select>
+      </div>
     </div>
     <div class="settings-actions">
       <button class="btn" onclick="saveAudioSettings()">Audio opslaan</button>
@@ -613,18 +621,19 @@ function setStatus(msg, err=false) {
 // Opus gebruikt WebCodecs en werkt alleen in een beveiligde context (https of http://127.0.0.1 / localhost,
 // bv. via BoltTunnel). Zonder WebCodecs valt het automatisch terug op µ-law; zenden (microfoon) vraagt dezelfde context.
 const RigAudio = (() => {
-  const RATE = 16000, FRAME = 320, FRAME_US = 20000;
+  const RATE = 16000;
+  let FRAME = 160, FRAME_US = 10000;                            // volgt de server (hello.frameMs): 5/10/20 ms
   const JIT_START = 0.06, JIT_MIN = 0.01, JIT_MAX = 0.25;      // jitterbuffer in seconden
   const WS_MAX_BUFFERED = 8192;                                 // bytes; daarboven mic-frames laten vallen
-  const OPUS_ENC = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: 24000,
-    opus: { application: 'voip', signal: 'voice', frameDuration: FRAME_US, complexity: 5, usedtx: false, useinbandfec: false } };
+  const opusEnc = us => ({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: 24000,
+    opus: { application: 'voip', signal: 'voice', frameDuration: us, complexity: 5, usedtx: false, useinbandfec: false } });
   const OPUS_DEC = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 };
 
   let ws = null, ctx = null, gain = null, running = false, txActive = false, micOk = false;
   let nextTime = 0, micStream = null, micSrc = null, micNode = null, micProc = null, micMute = null;
   let acc = 0, cnt = 0, pos = 0, fi = 0;
   let codec = 'ulaw', dec = null, enc = null, rxTs = 0, txTs = 0;
-  const frame = new Float32Array(FRAME);
+  let frame = new Float32Array(FRAME);
 
   const ULAW = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
@@ -658,7 +667,7 @@ const RigAudio = (() => {
     try {
       if (!window.isSecureContext || !window.AudioEncoder || !window.AudioDecoder || !window.EncodedAudioChunk || !window.AudioData) return 'ulaw';
       const d = await AudioDecoder.isConfigSupported(OPUS_DEC);
-      const e = await AudioEncoder.isConfigSupported(OPUS_ENC);
+      const e = await AudioEncoder.isConfigSupported(opusEnc(10000));
       return (d && d.supported && e && e.supported) ? 'opus' : 'ulaw';
     } catch { return 'ulaw'; }
   }
@@ -672,7 +681,12 @@ const RigAudio = (() => {
       ws.onmessage = ev => {
         if (typeof ev.data === 'string') {
           let m; try { m = JSON.parse(ev.data); } catch { return; }
-          if (m.type === 'hello') { codec = m.codec === 'opus' ? 'opus' : 'ulaw'; ready = true; resolve(); }
+          if (m.type === 'hello') {
+            codec = m.codec === 'opus' ? 'opus' : 'ulaw';
+            const ms = [5, 10, 20].includes(m.frameMs) ? m.frameMs : 20;
+            FRAME = RATE * ms / 1000; FRAME_US = ms * 1000; frame = new Float32Array(FRAME);
+            ready = true; resolve();
+          }
           else if (m.type === 'error') reject(new Error(m.msg));
           return;
         }
@@ -743,7 +757,7 @@ const RigAudio = (() => {
       },
       error: e => { if (running) setAudioUi('error', 'Opus-encoder: ' + (e.message || e)); },
     });
-    enc.configure(OPUS_ENC);
+    enc.configure(opusEnc(FRAME_US));
   }
 
   function sendFrame() {
@@ -912,6 +926,7 @@ async function loadAudioSettings() {
     const d = await dr.json(), s = await sr.json();
     fillAudioSelect('a-in', d.inputs, s.inputId);
     fillAudioSelect('a-out', d.outputs, s.outputId);
+    document.getElementById('a-frame').value = String(s.frameMs || 10);
     setAudioStatus(d.error || '', !!d.error);
   } catch (e) {
     setAudioStatus('Fout: ' + e.message, true);
@@ -927,6 +942,7 @@ async function saveAudioSettings() {
       body: JSON.stringify({
         inputId: document.getElementById('a-in').value,
         outputId: document.getElementById('a-out').value,
+        frameMs: parseInt(document.getElementById('a-frame').value, 10),
       }),
     });
     let j = {}; try { j = await r.json(); } catch {}
