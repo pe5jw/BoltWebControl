@@ -100,8 +100,10 @@ public static class ProgramBootstrap
         // ── REST: rigctld start/stop (via RigController) ──────────────────────────
         app.MapPost("/api/rigctld/start", async (RigPollerService poller) =>
         {
-            await poller.ReconnectAsync();
-            return Results.Ok(new { ok = true, msg = "verbinding gestart" });
+            var (ok, error) = await poller.ReconnectAsync();
+            return ok
+                ? Results.Ok(new { ok = true, msg = "rigctld gestart" })
+                : Results.Json(new { ok = false, msg = error ?? "rigctld starten mislukt" }, statusCode: 500);
         });
 
         app.MapPost("/api/rigctld/stop", async (RigPollerService poller) =>

@@ -33,7 +33,17 @@ public class RigSettings
         }
     }
 
-    public string SerialPort { get => _serPort;  set => _serPort  = (value?.Trim() ?? "").ToUpperInvariant(); }
+    // Alleen Windows "com3" -> "COM3"; Linux paden (/dev/ttyUSB0) zijn hoofdlettergevoelig
+    public string SerialPort
+    {
+        get => _serPort;
+        set
+        {
+            var v = value?.Trim() ?? "";
+            _serPort = v.StartsWith("com", StringComparison.OrdinalIgnoreCase) && !v.Contains('/')
+                ? v.ToUpperInvariant() : v;
+        }
+    }
     public int    BaudRate   { get => _baudRate; set => _baudRate = value > 0 ? value : 9600; }
 
     /// <summary>rigctld --vfo: VFO B uitlezen zonder dat de radio wisselt. Niet voor FT-817/857/897.</summary>

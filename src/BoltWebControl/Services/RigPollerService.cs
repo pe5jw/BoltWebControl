@@ -69,11 +69,14 @@ public class RigPollerService : IHostedService, IAsyncDisposable
     /// <summary>
     /// Herverbinden met nieuwe instellingen (bijv. na /api/settings POST).
     /// </summary>
-    public async Task ReconnectAsync(CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> ReconnectAsync(CancellationToken ct = default)
     {
         await _controller.DisconnectAsync();
         var conn = _settings.ToConnection();
-        await _controller.ConnectAsync(conn, ct);
+        _log.LogInformation("Verbinden: model {m}, poort {p}, {b} baud, tcp {t}",
+            conn.Model, conn.SerialPort ?? "-", conn.Baud, conn.TcpPort);
+        var ok = await _controller.ConnectAsync(conn, ct);
+        return (ok, ok ? null : _controller.State.Error);
     }
 
     // ── Event-doorstuurders ───────────────────────────────────────────────────
@@ -113,7 +116,7 @@ public class RigPollerService : IHostedService, IAsyncDisposable
 
     private void OnRigctldOutput(string line)
     {
-        _log.LogDebug("rigctld> {line}", line);
+        _log.LogInformation("rigctld> {line}", line);
     }
 
     public async ValueTask DisposeAsync()

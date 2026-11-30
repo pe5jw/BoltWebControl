@@ -564,7 +564,8 @@ async function startRigctld() {
   setStatus('rigctld starten…');
   try {
     const r = await fetch('/api/rigctld/start', {method:'POST'});
-    setStatus(r.ok ? 'rigctld gestart ✓' : 'Fout ' + r.status, !r.ok);
+    let j = {}; try { j = await r.json(); } catch {}
+    setStatus(r.ok ? 'rigctld gestart ✓' : 'Fout: ' + (j.msg || r.status), !r.ok);
   } catch(e) { setStatus('Fout: ' + e.message, true); }
 }
 
