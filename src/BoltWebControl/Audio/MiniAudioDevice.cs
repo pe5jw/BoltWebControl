@@ -15,8 +15,8 @@ public sealed unsafe class MiniAudioDevice : IDisposable
     public const int SampleRate      = 16000;
     public const int Channels        = 1;
     public const int FramesPerPeriod = 320;                 // 20 ms
-    private const int MaxTxBuffered  = SampleRate / 4;      // max 250 ms vertraging richting radio
-    private const int TxPrimeSamples = SampleRate / 12;     // ~80 ms opbouw voor het afspelen start
+    private const int MaxTxBuffered  = SampleRate * 15 / 100;   // max 150 ms vertraging richting radio
+    private const int TxPrimeSamples = SampleRate / 25;         // 40 ms opbouw voordat het afspelen start
 
     /// <summary>PCM van de radio (RX), aangeroepen op de audio thread.</summary>
     public event Action<short[]>? OnCaptureFrame;
@@ -43,6 +43,7 @@ public sealed unsafe class MiniAudioDevice : IDisposable
         cfg.Playback.Channels  = Channels;
         cfg.SampleRate         = SampleRate;
         cfg.PeriodSizeInFrames = FramesPerPeriod;
+        cfg.Periods            = 2;   // 2 x 20 ms: kleine apparaatbuffer (bij haperen: 3)
         cfg.DataCallback = (void*)(delegate* unmanaged<MaDevice*, void*, void*, uint, void>)&DataCallback;
         cfg.PUserData = (void*)GCHandle.ToIntPtr(_selfHandle);
 

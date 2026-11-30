@@ -35,12 +35,14 @@ public static class AudioEndpoints
                 return Results.BadRequest("WebSocket verwacht");
 
             var log = loggers.CreateLogger("BoltWebControl.Audio");
+            var codec = string.Equals(ctx.Request.Query["codec"], "opus", StringComparison.OrdinalIgnoreCase)
+                ? AudioCodec.Opus : AudioCodec.Ulaw;
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
 
             AudioClient client;
             try
             {
-                client = engine.Join();
+                client = engine.Join(codec);
             }
             catch (Exception ex)
             {
@@ -54,11 +56,17 @@ public static class AudioEndpoints
                 return Results.Empty;
             }
 
-            log.LogInformation("Audio: browser {id} luistert mee ({n} totaal)", client.Id, engine.ClientCount);
+            log.LogInformation("Audio: browser {id} luistert mee, {c} ({n} totaal)", client.Id, codec, engine.ClientCount);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
             try
             {
-                await SendTextAsync(ws, "{\"type\":\"hello\",\"codec\":\"ulaw\",\"rate\":16000}", cts.Token);
+                var hello = JsonSerializer.Serialize(new
+                {
+                    type = "hello",
+                    codec = codec == AudioCodec.Opus ? "opus" : "ulaw",
+                    rate = MiniAudioDevice.SampleRate,
+                });
+                await SendTextAsync(ws, hello, cts.Token);
                 var sender = SendLoopAsync(ws, client, cts.Token);
                 await ReceiveLoopAsync(ws, engine, client, cts.Token);
                 cts.Cancel();
@@ -109,8 +117,8 @@ public static class AudioEndpoints
 
             if (r.MessageType == WebSocketMessageType.Binary)
             {
-                if (len > 1 && buf[0] == AudioEngine.FrameUlaw)
-                    engine.OnTx(client, new ReadOnlySpan<byte>(buf, 1, len - 1));
+                if (len > 1 && (buf[0] == AudioEngine.FrameUlaw || buf[0] == AudioEngine.FrameOpus))
+                    engine.OnTx(client, buf[0], new ReadOnlySpan<byte>(buf, 1, len - 1));
             }
             else if (Encoding.UTF8.GetString(buf, 0, len) == "txstop")
             {

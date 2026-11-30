@@ -609,13 +609,21 @@ function setStatus(msg, err=false) {
 }
 
 // ── Audio: radio-geluid naar de browser, microfoon terug bij zenden ───────────
-// Websocket /ws/audio (zelfde poort, dus ook via HTTPS/BoltTunnel als wss://).
-// Frame: [0x01][µ-law, 16 kHz mono]. Luisteren werkt overal; de microfoon vereist HTTPS.
+// Websocket /ws/audio (zelfde poort). Frame: [type][payload], type 1 = µ-law (320 bytes), type 2 = Opus-pakket (20 ms).
+// Opus gebruikt WebCodecs en werkt alleen in een beveiligde context (https of http://127.0.0.1 / localhost,
+// bv. via BoltTunnel). Zonder WebCodecs valt het automatisch terug op µ-law; zenden (microfoon) vraagt dezelfde context.
 const RigAudio = (() => {
-  const RATE = 16000, FRAME = 320;
+  const RATE = 16000, FRAME = 320, FRAME_US = 20000;
+  const JIT_START = 0.06, JIT_MIN = 0.01, JIT_MAX = 0.25;      // jitterbuffer in seconden
+  const WS_MAX_BUFFERED = 8192;                                 // bytes; daarboven mic-frames laten vallen
+  const OPUS_ENC = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: 24000,
+    opus: { application: 'voip', signal: 'voice', frameDuration: FRAME_US, complexity: 5, usedtx: false, useinbandfec: false } };
+  const OPUS_DEC = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 };
+
   let ws = null, ctx = null, gain = null, running = false, txActive = false, micOk = false;
   let nextTime = 0, micStream = null, micSrc = null, micNode = null, micProc = null, micMute = null;
   let acc = 0, cnt = 0, pos = 0, fi = 0;
+  let codec = 'ulaw', dec = null, enc = null, rxTs = 0, txTs = 0;
   const frame = new Float32Array(FRAME);
 
   const ULAW = new Float32Array(256);
@@ -645,16 +653,26 @@ const RigAudio = (() => {
     try { localStorage.setItem('audioVol', String(Math.round(v * 100))); } catch {}
   }
 
-  function openSocket() {
+  // Opus alleen kiezen als de browser het echt kan (secure context + WebCodecs + 16 kHz mono)
+  async function pickCodec() {
+    try {
+      if (!window.isSecureContext || !window.AudioEncoder || !window.AudioDecoder || !window.EncodedAudioChunk || !window.AudioData) return 'ulaw';
+      const d = await AudioDecoder.isConfigSupported(OPUS_DEC);
+      const e = await AudioEncoder.isConfigSupported(OPUS_ENC);
+      return (d && d.supported && e && e.supported) ? 'opus' : 'ulaw';
+    } catch { return 'ulaw'; }
+  }
+
+  function openSocket(want) {
     return new Promise((resolve, reject) => {
-      const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/audio';
+      const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/audio?codec=' + want;
       ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
       let ready = false;
       ws.onmessage = ev => {
         if (typeof ev.data === 'string') {
           let m; try { m = JSON.parse(ev.data); } catch { return; }
-          if (m.type === 'hello') { ready = true; resolve(); }
+          if (m.type === 'hello') { codec = m.codec === 'opus' ? 'opus' : 'ulaw'; ready = true; resolve(); }
           else if (m.type === 'error') reject(new Error(m.msg));
           return;
         }
@@ -668,17 +686,15 @@ const RigAudio = (() => {
     });
   }
 
-  // RX: kleine jitterbuffer (120 ms); loopt de wachtrij leeg dan opnieuw opbouwen, loopt hij te ver
-  // voor dan frames laten vallen zodat de vertraging niet blijft groeien.
-  function onFrame(b) {
-    if (!ctx || !gain || txActive || b.length < 2 || b[0] !== 1) return;
-    const n = b.length - 1;
-    const buf = ctx.createBuffer(1, n, RATE);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) ch[i] = ULAW[b[i + 1]];
+  // RX: kleine jitterbuffer. Loopt de wachtrij leeg dan opnieuw opbouwen (JIT_START), loopt hij te ver
+  // voor dan frames laten vallen zodat de vertraging niet blijft groeien (JIT_MAX).
+  function playPcm(data, rate) {
+    if (!ctx || !gain) return;
+    const buf = ctx.createBuffer(1, data.length, rate);
+    buf.copyToChannel(data, 0);
     const now = ctx.currentTime;
-    if (nextTime < now + 0.02) nextTime = now + 0.12;
-    else if (nextTime > now + 0.6) return;
+    if (nextTime < now + JIT_MIN) nextTime = now + JIT_START;
+    else if (nextTime > now + JIT_MAX) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(gain);
@@ -686,8 +702,60 @@ const RigAudio = (() => {
     nextTime += buf.duration;
   }
 
+  function onFrame(b) {
+    if (!ctx || !gain || txActive || b.length < 2) return;
+    if (b[0] === 1 && codec === 'ulaw') {
+      const n = b.length - 1;
+      const pcm = new Float32Array(n);
+      for (let i = 0; i < n; i++) pcm[i] = ULAW[b[i + 1]];
+      playPcm(pcm, RATE);
+    } else if (b[0] === 2 && codec === 'opus' && dec && dec.state === 'configured') {
+      if (dec.decodeQueueSize > 5) return;                       // decoder loopt achter: laten vallen
+      try {
+        dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: rxTs, data: b.subarray(1) }));
+        rxTs += FRAME_US;
+      } catch {}
+    }
+  }
+
+  function initDecoder() {
+    dec = new AudioDecoder({
+      output: ad => {
+        try {
+          const f = new Float32Array(ad.numberOfFrames);
+          ad.copyTo(f, { planeIndex: 0, format: 'f32-planar' });
+          playPcm(f, ad.sampleRate);
+        } finally { ad.close(); }
+      },
+      error: e => { if (running) { stop(); setAudioUi('error', 'Opus-decoder: ' + (e.message || e)); } },
+    });
+    dec.configure(OPUS_DEC);
+  }
+
+  function initEncoder() {
+    enc = new AudioEncoder({
+      output: chunk => {
+        if (!ws || ws.readyState !== 1 || ws.bufferedAmount > WS_MAX_BUFFERED) return;
+        const out = new Uint8Array(chunk.byteLength + 1);
+        out[0] = 2;
+        chunk.copyTo(out.subarray(1));
+        ws.send(out);
+      },
+      error: e => { if (running) setAudioUi('error', 'Opus-encoder: ' + (e.message || e)); },
+    });
+    enc.configure(OPUS_ENC);
+  }
+
   function sendFrame() {
-    if (!ws || ws.readyState !== 1) return;
+    if (!ws || ws.readyState !== 1 || ws.bufferedAmount > WS_MAX_BUFFERED) return;   // trage verbinding: liever een gat dan vertraging
+    if (codec === 'opus') {
+      if (!enc || enc.state !== 'configured' || enc.encodeQueueSize > 5) return;
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: FRAME,
+        numberOfChannels: 1, timestamp: txTs, data: frame });
+      txTs += FRAME_US;
+      try { enc.encode(ad); } finally { ad.close(); }
+      return;
+    }
     const out = new Uint8Array(FRAME + 1);
     out[0] = 1;
     for (let i = 0; i < FRAME; i++) out[i + 1] = ulawEncode(frame[i]);
@@ -731,7 +799,7 @@ const RigAudio = (() => {
       micSrc.connect(micNode);
       micNode.connect(micMute);
     } catch {
-      micProc = ctx.createScriptProcessor(2048, 1, 1);
+      micProc = ctx.createScriptProcessor(1024, 1, 1);
       micProc.onaudioprocess = e => feedMic(e.inputBuffer.getChannelData(0));
       micSrc.connect(micProc);
       micProc.connect(micMute);
@@ -751,13 +819,17 @@ const RigAudio = (() => {
     if (running) return;
     setAudioUi('connecting');
     try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const want = await pickCodec();
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
       await ctx.resume();
       gain = ctx.createGain();
       gain.gain.value = volume();
       gain.connect(ctx.destination);
-      await openSocket();
+      await openSocket(want);
+      if (codec === 'opus') initDecoder();
       await initMic();
+      if (codec === 'opus' && micOk) initEncoder();
+      rxTs = txTs = 0;
       running = true;
       setAudioUi('on');
     } catch (e) {
@@ -770,6 +842,8 @@ const RigAudio = (() => {
     running = false; txActive = false;
     if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch {} ws = null; }
     closeMic();
+    if (dec) { try { dec.close(); } catch {} dec = null; }
+    if (enc) { try { enc.close(); } catch {} enc = null; }
     if (ctx) { try { ctx.close(); } catch {} ctx = null; }
     gain = null; nextTime = 0;
   }
@@ -780,9 +854,10 @@ const RigAudio = (() => {
     acc = cnt = pos = fi = 0;
     if (on) {
       nextTime = 0;
-      if (!micOk) setAudioUi('on', 'alleen luisteren: zenden vraagt HTTPS');
-    } else if (ws && ws.readyState === 1) {
-      ws.send('txstop');
+      if (!micOk) setAudioUi('on', 'alleen luisteren: zenden vraagt een beveiligde context (https of 127.0.0.1)');
+    } else {
+      if (enc && enc.state === 'configured') { try { enc.flush(); } catch {} }
+      if (ws && ws.readyState === 1) ws.send('txstop');
     }
   }
 
@@ -790,6 +865,7 @@ const RigAudio = (() => {
     start, stop, setTx, setVolume,
     get running() { return running; },
     get hasMic() { return micOk; },
+    get codec() { return codec; },
   };
 })();
 
@@ -798,7 +874,7 @@ function setAudioUi(state, msg) {
   b.classList.toggle('active', state === 'on');
   b.textContent = state === 'on' ? '🔊 Audio aan' : state === 'connecting' ? '… Audio' : '🔇 Audio';
   l.className = 'hdr-lbl' + (state === 'error' ? ' err' : state === 'on' ? ' ok' : '');
-  l.textContent = msg || (state === 'on' ? (RigAudio.hasMic ? 'RX + TX' : 'alleen luisteren') : '');
+  l.textContent = msg || (state === 'on' ? (RigAudio.hasMic ? 'RX + TX' : 'alleen luisteren') + ' · ' + (RigAudio.codec === 'opus' ? 'Opus' : 'µ-law') : '');
   l.title = l.textContent;
 }
 
