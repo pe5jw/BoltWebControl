@@ -36,6 +36,10 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:.
 .hdr-btn{padding:.28rem .65rem;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:.72rem;transition:border-color .15s}
 .hdr-btn:hover{border-color:var(--accent);color:var(--accent)}
 .hdr-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(0,170,255,.08)}
+#audio-vol{width:64px;height:14px;accent-color:var(--accent);cursor:pointer}
+#audio-lbl{margin:0 .3rem 0 0;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#audio-status{font-size:.72rem;color:var(--muted)}
+.settings-sep{margin-top:.9rem;padding-top:.7rem;border-top:1px solid var(--border)}
 
 /* ── Layout ── */
 main{flex:1;display:flex;flex-direction:column;gap:1px;background:var(--border);max-width:900px;width:100%;margin:0 auto}
@@ -118,6 +122,9 @@ main{flex:1;display:flex;flex-direction:column;gap:1px;background:var(--border);
   <span class="hdr-title">⚡ BoltWebControl</span>
   <span class="hdr-rig" id="hdr-rig-info"></span>
   <div class="spacer"></div>
+  <span class="hdr-lbl" id="audio-lbl"></span>
+  <input id="audio-vol" type="range" min="0" max="100" value="80" title="Volume" oninput="RigAudio.setVolume(this.value/100)">
+  <button class="hdr-btn" id="btn-audio" onclick="toggleAudio()" title="Radio-geluid naar deze browser">🔇 Audio</button>
   <button class="hdr-btn" id="btn-settings" onclick="toggleSettings()">⚙ Instellingen</button>
 </header>
 
@@ -150,6 +157,23 @@ main{flex:1;display:flex;flex-direction:column;gap:1px;background:var(--border);
     <button class="btn" onclick="startRigctld()">▶ rigctld starten</button>
     <button class="btn" onclick="stopRigctld()">■ rigctld stoppen</button>
     <span id="settings-status"></span>
+  </div>
+
+  <div class="settings-sep">
+    <div class="settings-grid">
+      <div class="sf">
+        <label>Audio ingang (radio → server)</label>
+        <select id="a-in"></select>
+      </div>
+      <div class="sf">
+        <label>Audio uitgang (server → radio)</label>
+        <select id="a-out"></select>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn" onclick="saveAudioSettings()">Audio opslaan</button>
+      <span id="audio-status"></span>
+    </div>
   </div>
 </div>
 
@@ -481,8 +505,9 @@ function bandDefaultMode(hz) {
 // ── PTT knop ──────────────────────────────────────────────────────────────────
 document.getElementById('ptt-btn').addEventListener('click', async () => {
   pttState = !pttState;
+  RigAudio.setTx(pttState);               // microfoon meteen, zonder op de radio te wachten
   try { await hub('SetPtt', pttState); }
-  catch { pttState = !pttState; }
+  catch { pttState = !pttState; RigAudio.setTx(pttState); }
 });
 
 // ── Settings paneel ───────────────────────────────────────────────────────────
@@ -491,7 +516,7 @@ function toggleSettings() {
   const open = !p.classList.contains('open');
   p.classList.toggle('open', open);
   document.getElementById('btn-settings').classList.toggle('active', open);
-  if (open) loadSettings();
+  if (open) { loadSettings(); loadAudioSettings(); }
 }
 
 async function loadSettings() {
@@ -581,6 +606,258 @@ function setStatus(msg, err=false) {
   const el = document.getElementById('settings-status');
   el.textContent = msg;
   el.style.color = err ? 'var(--danger)' : 'var(--ok)';
+}
+
+// ── Audio: radio-geluid naar de browser, microfoon terug bij zenden ───────────
+// Websocket /ws/audio (zelfde poort, dus ook via HTTPS/BoltTunnel als wss://).
+// Frame: [0x01][µ-law, 16 kHz mono]. Luisteren werkt overal; de microfoon vereist HTTPS.
+const RigAudio = (() => {
+  const RATE = 16000, FRAME = 320;
+  let ws = null, ctx = null, gain = null, running = false, txActive = false, micOk = false;
+  let nextTime = 0, micStream = null, micSrc = null, micNode = null, micProc = null, micMute = null;
+  let acc = 0, cnt = 0, pos = 0, fi = 0;
+  const frame = new Float32Array(FRAME);
+
+  const ULAW = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const u = ~i & 0xFF, sign = u & 0x80, exp = (u >> 4) & 7, man = u & 15;
+    const s = (((man << 3) + 0x84) << exp) - 0x84;
+    ULAW[i] = (sign ? -s : s) / 32768;
+  }
+  function ulawEncode(x) {
+    let s = Math.max(-32768, Math.min(32767, Math.round(x * 32768)));
+    const sign = s < 0 ? 0x80 : 0;
+    if (sign) s = -s;
+    if (s > 32635) s = 32635;
+    s += 0x84;
+    let exp = 7;
+    for (let mask = 0x4000; (s & mask) === 0 && exp > 0; mask >>= 1) exp--;
+    const man = (s >> (exp + 3)) & 0x0F;
+    return ~(sign | (exp << 4) | man) & 0xFF;
+  }
+
+  function volume() {
+    const v = parseFloat(document.getElementById('audio-vol').value);
+    return isNaN(v) ? 0.8 : v / 100;
+  }
+  function setVolume(v) {
+    if (gain) gain.gain.value = v;
+    try { localStorage.setItem('audioVol', String(Math.round(v * 100))); } catch {}
+  }
+
+  function openSocket() {
+    return new Promise((resolve, reject) => {
+      const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/audio';
+      ws = new WebSocket(url);
+      ws.binaryType = 'arraybuffer';
+      let ready = false;
+      ws.onmessage = ev => {
+        if (typeof ev.data === 'string') {
+          let m; try { m = JSON.parse(ev.data); } catch { return; }
+          if (m.type === 'hello') { ready = true; resolve(); }
+          else if (m.type === 'error') reject(new Error(m.msg));
+          return;
+        }
+        onFrame(new Uint8Array(ev.data));
+      };
+      ws.onerror = () => { if (!ready) reject(new Error('geen verbinding met audio')); };
+      ws.onclose = () => {
+        if (!ready) reject(new Error('audio verbinding gesloten'));
+        else if (running) { stop(); setAudioUi('off', 'verbinding verbroken'); }
+      };
+    });
+  }
+
+  // RX: kleine jitterbuffer (120 ms); loopt de wachtrij leeg dan opnieuw opbouwen, loopt hij te ver
+  // voor dan frames laten vallen zodat de vertraging niet blijft groeien.
+  function onFrame(b) {
+    if (!ctx || !gain || txActive || b.length < 2 || b[0] !== 1) return;
+    const n = b.length - 1;
+    const buf = ctx.createBuffer(1, n, RATE);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = ULAW[b[i + 1]];
+    const now = ctx.currentTime;
+    if (nextTime < now + 0.02) nextTime = now + 0.12;
+    else if (nextTime > now + 0.6) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(gain);
+    src.start(nextTime);
+    nextTime += buf.duration;
+  }
+
+  function sendFrame() {
+    if (!ws || ws.readyState !== 1) return;
+    const out = new Uint8Array(FRAME + 1);
+    out[0] = 1;
+    for (let i = 0; i < FRAME; i++) out[i + 1] = ulawEncode(frame[i]);
+    ws.send(out);
+  }
+
+  // Microfoon (ctx-samplerate) → 16 kHz: gemiddelde per blok werkt als simpel laagdoorlaatfilter
+  function feedMic(data) {
+    if (!txActive) return;
+    const ratio = ctx.sampleRate / RATE;
+    for (let i = 0; i < data.length; i++) {
+      acc += data[i]; cnt++; pos += 1;
+      if (pos >= ratio) {
+        pos -= ratio;
+        frame[fi++] = acc / cnt; acc = 0; cnt = 0;
+        if (fi === FRAME) { sendFrame(); fi = 0; }
+      }
+    }
+  }
+
+  async function initMic() {
+    micOk = false;
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+    } catch { return; }
+
+    micSrc = ctx.createMediaStreamSource(micStream);
+    micMute = ctx.createGain();           // 0-gain naar de uitgang: sommige browsers verwerken alleen verbonden nodes
+    micMute.gain.value = 0;
+    micMute.connect(ctx.destination);
+    try {
+      const code = "class M extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('rigmic',M)";
+      const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      micNode = new AudioWorkletNode(ctx, 'rigmic');
+      micNode.port.onmessage = e => feedMic(e.data);
+      micSrc.connect(micNode);
+      micNode.connect(micMute);
+    } catch {
+      micProc = ctx.createScriptProcessor(2048, 1, 1);
+      micProc.onaudioprocess = e => feedMic(e.inputBuffer.getChannelData(0));
+      micSrc.connect(micProc);
+      micProc.connect(micMute);
+    }
+    micOk = true;
+  }
+
+  function closeMic() {
+    try { if (micNode) micNode.port.onmessage = null; } catch {}
+    try { if (micProc) micProc.onaudioprocess = null; } catch {}
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micStream = micSrc = micNode = micProc = micMute = null;
+    micOk = false;
+  }
+
+  async function start() {
+    if (running) return;
+    setAudioUi('connecting');
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      await ctx.resume();
+      gain = ctx.createGain();
+      gain.gain.value = volume();
+      gain.connect(ctx.destination);
+      await openSocket();
+      await initMic();
+      running = true;
+      setAudioUi('on');
+    } catch (e) {
+      stop();
+      setAudioUi('error', e.message || String(e));
+    }
+  }
+
+  function stop() {
+    running = false; txActive = false;
+    if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch {} ws = null; }
+    closeMic();
+    if (ctx) { try { ctx.close(); } catch {} ctx = null; }
+    gain = null; nextTime = 0;
+  }
+
+  function setTx(on) {
+    if (!running || on === txActive) return;
+    txActive = on;
+    acc = cnt = pos = fi = 0;
+    if (on) {
+      nextTime = 0;
+      if (!micOk) setAudioUi('on', 'alleen luisteren: zenden vraagt HTTPS');
+    } else if (ws && ws.readyState === 1) {
+      ws.send('txstop');
+    }
+  }
+
+  return {
+    start, stop, setTx, setVolume,
+    get running() { return running; },
+    get hasMic() { return micOk; },
+  };
+})();
+
+function setAudioUi(state, msg) {
+  const b = document.getElementById('btn-audio'), l = document.getElementById('audio-lbl');
+  b.classList.toggle('active', state === 'on');
+  b.textContent = state === 'on' ? '🔊 Audio aan' : state === 'connecting' ? '… Audio' : '🔇 Audio';
+  l.className = 'hdr-lbl' + (state === 'error' ? ' err' : state === 'on' ? ' ok' : '');
+  l.textContent = msg || (state === 'on' ? (RigAudio.hasMic ? 'RX + TX' : 'alleen luisteren') : '');
+  l.title = l.textContent;
+}
+
+async function toggleAudio() {
+  if (RigAudio.running) { RigAudio.stop(); setAudioUi('off'); }
+  else await RigAudio.start();
+}
+
+try {
+  const v = localStorage.getItem('audioVol');
+  if (v !== null) document.getElementById('audio-vol').value = v;
+} catch {}
+
+// ── Audio-apparaten van de server ─────────────────────────────────────────────
+function setAudioStatus(msg, err = false) {
+  const el = document.getElementById('audio-status');
+  el.textContent = msg;
+  el.style.color = err ? 'var(--danger)' : 'var(--ok)';
+}
+
+function fillAudioSelect(id, list, selected) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  el.appendChild(new Option('Systeemstandaard', ''));
+  (list || []).forEach(d => {
+    const o = new Option(d.name + (d.isDefault ? ' (standaard)' : ''), d.id);
+    if (d.id === selected) o.selected = true;
+    el.appendChild(o);
+  });
+}
+
+async function loadAudioSettings() {
+  try {
+    const [dr, sr] = await Promise.all([fetch('/api/audio/devices'), fetch('/api/audio/settings')]);
+    const d = await dr.json(), s = await sr.json();
+    fillAudioSelect('a-in', d.inputs, s.inputId);
+    fillAudioSelect('a-out', d.outputs, s.outputId);
+    setAudioStatus(d.error || '', !!d.error);
+  } catch (e) {
+    setAudioStatus('Fout: ' + e.message, true);
+  }
+}
+
+async function saveAudioSettings() {
+  setAudioStatus('opslaan…');
+  try {
+    const r = await fetch('/api/audio/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputId: document.getElementById('a-in').value,
+        outputId: document.getElementById('a-out').value,
+      }),
+    });
+    let j = {}; try { j = await r.json(); } catch {}
+    setAudioStatus(r.ok ? 'audio opgeslagen ✓' : 'Fout: ' + (j.msg || r.status), !r.ok);
+  } catch (e) {
+    setAudioStatus('Fout: ' + e.message, true);
+  }
 }
 </script>
 </body>

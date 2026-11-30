@@ -4,10 +4,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>BoltWebControl</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\BoltCat.Core\BoltCat.Core.csproj" />
     <PackageReference Include="System.IO.Ports" Version="*" />
+    <!-- Audio I/O (WASAPI/ALSA), zelfde versie als BoltAudioBridge; vast zodat dev-pc en BoltThin1 identiek bouwen -->
+    <PackageReference Include="Hexa.NET.MiniAudio" Version="1.0.1" />
   </ItemGroup>
 
   <!-- Kopieer bin\hamlib\ naar de build-output zodat rigctld.exe altijd naast de exe staat -->

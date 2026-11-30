@@ -1,4 +1,5 @@
 using BoltCat.Core;
+using BoltWebControl.Audio;
 using BoltWebControl.Hubs;
 using BoltWebControl.Services;
 
@@ -36,12 +37,18 @@ public static class ProgramBootstrap
         // RigPollerService — singleton én hosted service zodat RigHub hem kan injecteren
         builder.Services.AddSingleton<RigPollerService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<RigPollerService>());
+
+        // Audio: geluidskaart op de server ↔ browser (websocket op dezelfde poort)
+        builder.Services.AddSingleton<AudioSettings>();
+        builder.Services.AddSingleton<AudioDeviceService>();
+        builder.Services.AddSingleton<AudioEngine>();
     }
 
     public static void ConfigurePipeline(WebApplication app)
     {
         app.UseDefaultFiles();
         app.UseStaticFiles();
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
         // ── REST: rig status ──────────────────────────────────────────────────────
         app.MapGet("/api/status", (RigPollerService poller) =>
@@ -134,6 +141,9 @@ public static class ProgramBootstrap
                 return Results.Problem($"rigctld niet gevonden: {ex.Message}");
             }
         });
+
+        // ── Audio ─────────────────────────────────────────────────────────────────
+        AudioEndpoints.Map(app);
 
         // ── SignalR hub ───────────────────────────────────────────────────────────
         app.MapHub<RigHub>("/hubs/rig");
