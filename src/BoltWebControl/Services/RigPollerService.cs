@@ -104,6 +104,10 @@ public class RigPollerService : IHostedService, IAsyncDisposable
     private void OnNotice(string msg)
     {
         _log.LogInformation("RigController: {msg}", msg);
+        // Cache/interne meldingen tonen we niet als fout in de UI-header
+        var lower = msg.ToLowerInvariant();
+        if (lower.Contains("cache") || lower.Contains("s-meter") || lower.Contains("split"))
+            return;
         RigPollError?.Invoke(msg);
     }
 

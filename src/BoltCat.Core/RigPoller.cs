@@ -207,9 +207,11 @@ public sealed class RigPoller : IAsyncDisposable
             }
             _effectiveCacheMs = ms;
         }
-        catch (RigctldException ex)
+        catch (Exception ex)
         {
-            Notice?.Invoke($"Hamlib cache instellen niet ondersteund ({ex.Message})");
+            // Hamlib < 4.x kent get_cache/set_cache niet — stil negeren
+            Notice?.Invoke($"Hamlib cache niet ondersteund, overgeslagen ({ex.Message})");
+            _effectiveCacheMs = null;
         }
     }
 
