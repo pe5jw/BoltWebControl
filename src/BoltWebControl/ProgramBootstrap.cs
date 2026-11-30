@@ -24,7 +24,7 @@ public static class ProgramBootstrap
                 SerialPort  = cfg["Rigctld:SerialPort"] ?? "",
                 BaudRate    = int.TryParse(cfg["Rigctld:BaudRate"], out int b) ? b : 9600,
                 VfoMode     = cfg["Rigctld:VfoMode"]    == "true",
-                CacheMs     = int.TryParse(cfg["Rigctld:CacheMs"],  out int c) ? c : 100,
+                CacheMs     = int.TryParse(cfg["Rigctld:CacheMs"],  out int c) ? c : null,
                 AdaptiveCache = cfg["Rigctld:AdaptiveCache"] != "false",
                 RigctldPath = cfg["Rigctld:RigctldPath"],
             };

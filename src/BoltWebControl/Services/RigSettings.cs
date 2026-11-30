@@ -40,7 +40,7 @@ public class RigSettings
     public bool   VfoMode   { get; set; }
 
     /// <summary>Hamlib cache in ms (null = niet wijzigen, default 100 ms voor vloeiend draaien).</summary>
-    public int?   CacheMs   { get; set; } = 100;
+    public int?   CacheMs   { get; set; } = null;
 
     /// <summary>Cache vanzelf verhogen als de radio het tempo niet bijhoudt.</summary>
     public bool   AdaptiveCache { get; set; } = true;
