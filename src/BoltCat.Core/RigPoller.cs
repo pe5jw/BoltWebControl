@@ -77,6 +77,8 @@ public sealed class RigPoller : IAsyncDisposable
 
     public bool IsRunning => _loop is { IsCompleted: false };
 
+    public void ResetCacheState() => _cacheApplied = false;
+
     public void Start()
     {
         if (IsRunning) return;
@@ -122,7 +124,6 @@ public sealed class RigPoller : IAsyncDisposable
                     _strengthFailing = false;
                     _splitFailing = false;
                     _radioFailing = false;
-                    _cacheApplied = false;
                     _cycle = 0;
                     await ApplyCacheTimeoutAsync(ct).ConfigureAwait(false);
                 }
@@ -199,24 +200,24 @@ public sealed class RigPoller : IAsyncDisposable
         if (_cacheApplied || CacheTimeout is not { } t) return;
         // Na een automatische verhoging die waarde aanhouden, ook na opnieuw verbinden
         var ms = _effectiveCacheMs ?? (int)t.TotalMilliseconds;
-        try
+
+        // GetCacheTimeoutAsync geeft null als get_cache niet werkt (backend hangt, Hamlib < 4.x).
+        // In dat geval verbinding intact laten en cache-instelling overslaan.
+        var before = await _client.GetCacheTimeoutAsync(ct).ConfigureAwait(false);
+        if (before is null)
         {
-            var before = await _client.GetCacheTimeoutAsync(ct).ConfigureAwait(false);
-            if (before != ms)
-            {
-                await _client.SetCacheTimeoutAsync(ms, ct).ConfigureAwait(false);
-                Notice?.Invoke($"Hamlib cache {before} ms -> {ms} ms");
-            }
-            _effectiveCacheMs = ms;
-            _cacheApplied = true;
-        }
-        catch (Exception ex)
-        {
-            // Hamlib < 4.x kent get_cache/set_cache niet — stil negeren
-            Notice?.Invoke($"Hamlib cache niet ondersteund, overgeslagen ({ex.Message})");
+            Notice?.Invoke("Hamlib cache niet ondersteund of geen antwoord — wordt overgeslagen");
             _effectiveCacheMs = null;
-            _cacheApplied = true; // niet opnieuw proberen
+            _cacheApplied = true; // niet opnieuw proberen in deze sessie
+            return;
         }
+        if (before != ms)
+        {
+            await _client.SetCacheTimeoutAsync(ms, ct).ConfigureAwait(false);
+            Notice?.Invoke($"Hamlib cache {before} ms -> {ms} ms");
+        }
+        _effectiveCacheMs = ms;
+        _cacheApplied = true;
     }
 
     private async Task<RigState> ReadAsync(long cycle, bool full, CancellationToken ct)

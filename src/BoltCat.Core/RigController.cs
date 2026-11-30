@@ -114,6 +114,7 @@ public sealed class RigController : IAsyncDisposable
             _client = client;
             _poller = poller;
             _swapNeedsToggle = false;
+            poller.ResetCacheState(); // nieuwe verbinding: get_cache opnieuw proberen
             poller.Start();
             return true;
         }

@@ -255,15 +255,35 @@ public sealed class RigctldClient : IAsyncDisposable
     /// Hoe lang rigctld een uitgelezen waarde (freq, mode, ...) hergebruikt voordat hij
     /// de radio opnieuw vraagt. Standaard vaak 1000 ms — te traag voor een VFO knop.
     /// </summary>
-    public async Task<int> GetCacheTimeoutAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Leest de Hamlib cache timeout. Geeft null als het commando niet ondersteund
+    /// wordt (Hamlib &lt; 4.x of backend die het niet implementeert).
+    /// Verbreekt de verbinding NIET bij een timeout — anders loopt de poller vast.
+    /// </summary>
+    public async Task<int?> GetCacheTimeoutAsync(CancellationToken ct = default)
     {
-        var r = await Ensure("get_cache", ct).ConfigureAwait(false);
-        return RigctldProtocol.ParseInt(r.Value());
+        try
+        {
+            var r = await SendAsync("get_cache", ct).ConfigureAwait(false);
+            if (!r.Ok) return null;
+            return RigctldProtocol.ParseInt(r.Value());
+        }
+        catch (TimeoutException)
+        {
+            // rigctld reageert niet op get_cache (bijv. FT-897D backend) —
+            // verbinding intact laten, cache-instelling overslaan
+            return null;
+        }
+        catch (RigctldException) { return null; }
     }
 
     /// <summary>Cache timeout in ms, 0 = cache uit.</summary>
-    public Task SetCacheTimeoutAsync(int milliseconds, CancellationToken ct = default) =>
-        Ensure($"set_cache {Inv(Math.Max(0, milliseconds))}", ct);
+    public async Task SetCacheTimeoutAsync(int milliseconds, CancellationToken ct = default)
+    {
+        try { await Ensure($"set_cache {Inv(Math.Max(0, milliseconds))}", ct).ConfigureAwait(false); }
+        catch (TimeoutException) { /* backend ondersteunt set_cache niet — stil negeren */ }
+        catch (RigctldException)  { /* idem */ }
+    }
 
     // ── S-meter ───────────────────────────────────────────────────────────
 
