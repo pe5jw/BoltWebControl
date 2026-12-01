@@ -16,13 +16,15 @@ public record AudioDevices(
 /// Het id dat de UI ziet is een hash van het volledige miniaudio device-id; de echte ids
 /// worden hier bewaard zodat ze bij het openen van het apparaat weer opgezocht kunnen worden.
 /// </summary>
-public sealed class AudioDeviceService : IDisposable
+public sealed unsafe class AudioDeviceService : IDisposable
 {
     private readonly ILogger<AudioDeviceService> _log;
     private readonly object _lock = new();
     private readonly Dictionary<string, MaDeviceId> _captureIds  = new();
     private readonly Dictionary<string, MaDeviceId> _playbackIds = new();
-    private MaContext _ctx;
+    // miniaudio bewaart pointers naar zichzelf in de context: die mag NOOIT door de GC verplaatst worden.
+    // Daarom in native geheugen, niet als veld van dit object.
+    private MaContext* _ctx;
     private bool _ctxOk;
     private string? _initError;
     private bool _disposed;
@@ -37,13 +39,16 @@ public sealed class AudioDeviceService : IDisposable
     {
         try
         {
-            var result = MiniAudio.ContextInit((MaBackend*)null, 0, MaContextConfigPtr.Null, ref _ctx);
+            _ctx = (MaContext*)NativeMemory.AllocZeroed((nuint)Math.Max(sizeof(MaContext), 1 << 16));
+            var result = MiniAudio.ContextInit((MaBackend*)null, 0, MaContextConfigPtr.Null, ref *_ctx);
             if (result == MaResult.Success)
             {
                 _ctxOk = true;
             }
             else
             {
+                NativeMemory.Free(_ctx);
+                _ctx = null;
                 _initError = $"Audio initialiseren mislukt ({result}). Op Linux: is libasound2 geïnstalleerd?";
                 _log.LogWarning("ma_context_init mislukt: {R}", result);
             }
@@ -71,7 +76,7 @@ public sealed class AudioDeviceService : IDisposable
             MaDeviceInfo** ppCapture  = &pCapture;
 
             var result = MiniAudio.ContextGetDevices(
-                ref _ctx,
+                ref *_ctx,
                 new MaDeviceInfoPtrPtr(ppPlayback), &playCount,
                 new MaDeviceInfoPtrPtr(ppCapture),  &captureCount);
 
@@ -147,7 +152,9 @@ public sealed class AudioDeviceService : IDisposable
         {
             if (_ctxOk)
             {
-                MiniAudio.ContextUninit(ref _ctx);
+                MiniAudio.ContextUninit(ref *_ctx);
+                NativeMemory.Free(_ctx);
+                _ctx = null;
                 _ctxOk = false;
             }
         }

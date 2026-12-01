@@ -22,7 +22,7 @@ public sealed unsafe class MiniAudioDevice : IDisposable
     private readonly int _framesPerPeriod;
     private readonly int _maxTxBuffered;
     private readonly PcmRingBuffer _txRing;
-    private MaDevice _device;
+    private MaDevice* _device;   // native geheugen: miniaudio bewaart pointers naar de struct, de GC mag hem niet verplaatsen
     private GCHandle _selfHandle;
     private bool _started;
     private bool _disposed;
@@ -44,6 +44,7 @@ public sealed unsafe class MiniAudioDevice : IDisposable
     public void Start(MaDeviceId? capture, MaDeviceId? playback)
     {
         _selfHandle = GCHandle.Alloc(this);
+        _device = (MaDevice*)NativeMemory.AllocZeroed((nuint)Math.Max(sizeof(MaDevice), 1 << 16));
 
         var cfg = MiniAudio.DeviceConfigInit(MaDeviceType.Duplex);
         cfg.Capture.Format     = MaFormat.S16;
@@ -62,17 +63,21 @@ public sealed unsafe class MiniAudioDevice : IDisposable
         if (capture is { } c)  { captureId = c;  cfg.Capture.PDeviceID  = &captureId; }
         if (playback is { } p) { playbackId = p; cfg.Playback.PDeviceID = &playbackId; }
 
-        var result = MiniAudio.DeviceInit((MaContextPtr)null, in cfg, ref _device);
+        var result = MiniAudio.DeviceInit((MaContextPtr)null, in cfg, ref *_device);
         if (result != MaResult.Success)
         {
+            NativeMemory.Free(_device);
+            _device = null;
             if (_selfHandle.IsAllocated) _selfHandle.Free();
             throw new InvalidOperationException($"Audio-apparaat openen mislukt ({result}). Bestaat het apparaat nog, en heeft de gebruiker toegang (groep 'audio')?");
         }
 
-        result = MiniAudio.DeviceStart(ref _device);
+        result = MiniAudio.DeviceStart(ref *_device);
         if (result != MaResult.Success)
         {
-            MiniAudio.DeviceUninit(ref _device);
+            MiniAudio.DeviceUninit(ref *_device);
+            NativeMemory.Free(_device);
+            _device = null;
             if (_selfHandle.IsAllocated) _selfHandle.Free();
             throw new InvalidOperationException($"Audio-apparaat starten mislukt ({result})");
         }
@@ -84,7 +89,9 @@ public sealed unsafe class MiniAudioDevice : IDisposable
     {
         if (!_started) return;
         _started = false;
-        MiniAudio.DeviceUninit(ref _device);   // wacht tot de callback klaar is
+        MiniAudio.DeviceUninit(ref *_device);   // wacht tot de callback klaar is
+        NativeMemory.Free(_device);
+        _device = null;
         if (_selfHandle.IsAllocated) _selfHandle.Free();
     }
 
